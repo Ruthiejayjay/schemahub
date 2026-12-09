@@ -68,7 +68,7 @@ enum DeliveryStatus {
 // ============================================================================
 
 model User {
-  id           String   @id @default(uuid()) @db.Uuid
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   email        String   @unique @db.VarChar(255)
   name         String   @db.VarChar(120)
   passwordHash String   @map("password_hash") @db.Text
@@ -88,7 +88,7 @@ model User {
 }
 
 model RefreshToken {
-  id        String    @id @default(uuid()) @db.Uuid
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
   familyId  String    @map("family_id") @db.Uuid
   tokenHash String    @unique @map("token_hash") @db.VarChar(64)
@@ -104,7 +104,7 @@ model RefreshToken {
 }
 
 model Organization {
-  id        String   @id @default(uuid()) @db.Uuid
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name      String   @db.VarChar(120)
   slug      String   @unique @db.VarChar(80)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
@@ -118,7 +118,7 @@ model Organization {
 }
 
 model OrganizationMember {
-  id             String   @id @default(uuid()) @db.Uuid
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid
   userId         String   @map("user_id") @db.Uuid
   role           OrgRole
@@ -137,7 +137,7 @@ model OrganizationMember {
 // ============================================================================
 
 model Project {
-  id                  String       @id @default(uuid()) @db.Uuid
+  id                  String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   organizationId      String       @map("organization_id") @db.Uuid
   name                String       @db.VarChar(120)
   slug                String       @db.VarChar(80)
@@ -164,7 +164,7 @@ model Project {
 }
 
 model ApiKey {
-  id          String    @id @default(uuid()) @db.Uuid
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   projectId   String    @map("project_id") @db.Uuid
   createdById String?   @map("created_by_id") @db.Uuid
   name        String    @db.VarChar(120)
@@ -186,7 +186,7 @@ model ApiKey {
 }
 
 model SchemaVersion {
-  id                   String   @id @default(uuid()) @db.Uuid
+  id                   String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   projectId            String   @map("project_id") @db.Uuid
   versionNumber        Int      @map("version_number")
   sdl                  String   @db.Text
@@ -218,7 +218,7 @@ model SchemaVersion {
 // ============================================================================
 
 model SchemaProposal {
-  id               String         @id @default(uuid()) @db.Uuid
+  id               String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   projectId        String         @map("project_id") @db.Uuid
   proposalNumber   Int            @map("proposal_number")
   title            String         @db.VarChar(200)
@@ -251,7 +251,7 @@ model SchemaProposal {
 }
 
 model ProposalReview {
-  id         String         @id @default(uuid()) @db.Uuid
+  id         String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   proposalId String         @map("proposal_id") @db.Uuid
   reviewerId String?        @map("reviewer_id") @db.Uuid
   decision   ReviewDecision
@@ -268,7 +268,7 @@ model ProposalReview {
 // Exclusive-arc CHECK constraint added via SQL migration:
 // CHECK ((schema_version_id IS NOT NULL AND proposal_id IS NULL) OR (schema_version_id IS NULL AND proposal_id IS NOT NULL))
 model SchemaChange {
-  id              String            @id @default(uuid()) @db.Uuid
+  id              String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
   schemaVersionId String?           @map("schema_version_id") @db.Uuid
   proposalId      String?           @map("proposal_id") @db.Uuid
   criticality     ChangeCriticality
@@ -291,7 +291,7 @@ model SchemaChange {
 // ============================================================================
 
 model WebhookEndpoint {
-  id                     String   @id @default(uuid()) @db.Uuid
+  id                     String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   projectId              String   @map("project_id") @db.Uuid
   name                   String   @db.VarChar(120)
   url                    String   @db.Text
@@ -311,7 +311,7 @@ model WebhookEndpoint {
 }
 
 model WebhookDelivery {
-  id                String         @id @default(uuid()) @db.Uuid
+  id                String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   webhookEndpointId String         @map("webhook_endpoint_id") @db.Uuid
   projectId         String         @map("project_id") @db.Uuid
   eventType         String         @map("event_type") @db.VarChar(64)
@@ -332,7 +332,7 @@ model WebhookDelivery {
 }
 
 model WebhookDeliveryAttempt {
-  id                  String   @id @default(uuid()) @db.Uuid
+  id                  String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   deliveryId          String   @map("delivery_id") @db.Uuid
   attemptNumber       Int      @map("attempt_number")
   httpStatus          Int?     @map("http_status")
@@ -349,7 +349,7 @@ model WebhookDeliveryAttempt {
 }
 
 model AuditLog {
-  id             String   @id @default(uuid()) @db.Uuid
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid
   projectId      String?  @map("project_id") @db.Uuid
   actorUserId    String?  @map("actor_user_id") @db.Uuid
