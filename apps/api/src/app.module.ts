@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { SystemResolver } from './graphql/system.resolver';
 import { HealthController } from './health/health.controller';
 import { PrismaModule } from './prisma/prisma.module';
+import { RedisModule } from './redis/redis.module';
 
 const enableSandbox =
   process.env.NODE_ENV !== 'production' ||
@@ -28,6 +29,7 @@ const enableSandbox =
       },
     }),
     PrismaModule,
+    RedisModule,
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
       autoSchemaFile:
