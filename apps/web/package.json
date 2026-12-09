@@ -1,0 +1,32 @@
+{
+  "name": "@schemahub/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"No web unit tests yet\""
+  },
+  "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
+    "@schemahub/schema-engine": "workspace:*",
+    "@urql/exchange-graphcache": "^7.2.2",
+    "graphql": "^16.10.0",
+    "graphql-ws": "^5.16.0",
+    "lucide-react": "^0.483.0",
+    "next": "^15.2.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "urql": "^4.2.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.15",
+    "@types/node": "^22.13.14",
+    "@types/react": "^19.0.12",
+    "@types/react-dom": "^19.0.4",
+    "tailwindcss": "^4.0.15",
+    "typescript": "^5.8.2"
+  }
+}

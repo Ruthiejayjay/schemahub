@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* SchemaHub Tokens — Dark Mode (mirrored 1:1 from Figma Variable Collection) */
+:root {
+  --bg-canvas: #090b10;
+  --bg-sidebar: #0e1118;
+  --bg-card: #131722;
+  --bg-code: #0b0e15;
+  --bg-subtle: #1a2030;
+  --border-default: #232b3e;
+  --border-subtle: #1b2233;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --brand-primary: #6366f1;
+  --brand-soft: #1e2246;
+  --status-breaking: #f43f5e;
+  --status-breaking-bg: #2a121b;
+  --status-dangerous: #f59e0b;
+  --status-dangerous-bg: #292011;
+  --status-safe: #10b981;
+  --status-safe-bg: #0e2620;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-sidebar: var(--bg-sidebar);
+  --color-card: var(--bg-card);
+  --color-code: var(--bg-code);
+  --color-subtle: var(--bg-subtle);
+  --color-border: var(--border-default);
+  --color-border-subtle: var(--border-subtle);
+  --color-foreground: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-brand: var(--brand-primary);
+  --color-brand-soft: var(--brand-soft);
+  --color-breaking: var(--status-breaking);
+  --color-breaking-bg: var(--status-breaking-bg);
+  --color-dangerous: var(--status-dangerous);
+  --color-dangerous-bg: var(--status-dangerous-bg);
+  --color-safe: var(--status-safe);
+  --color-safe-bg: var(--status-safe-bg);
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}

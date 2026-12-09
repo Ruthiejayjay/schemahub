@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SchemaHub — Interactive UI Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: var(--background);
+      color: var(--foreground);
+      font-size: 14px;
+      margin: 0;
+      padding: 0;
+    }
+    .surface-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+    .surface-subtle {
+      background: color-mix(in srgb, var(--foreground) 4%, transparent);
+      border: 1px solid var(--card-border);
+    }
+    .nav-item {
+      color: var(--muted-foreground);
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .nav-item:hover {
+      background: color-mix(in srgb, var(--foreground) 6%, transparent);
+      color: var(--foreground);
+    }
+    .nav-item.active {
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .badge-breaking {
+      background: color-mix(in srgb, var(--error) 14%, transparent);
+      color: var(--error);
+      border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
+    }
+    .badge-dangerous {
+      background: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent);
+    }
+    .badge-safe {
+      background: color-mix(in srgb, var(--success) 14%, transparent);
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+    }
+    .badge-primary {
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+    }
+    .badge-neutral {
+      background: color-mix(in srgb, var(--foreground) 7%, transparent);
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+    .diff-add {
+      background: color-mix(in srgb, var(--success) 13%, transparent);
+      border-left: 3px solid var(--success);
+    }
+    .diff-del {
+      background: color-mix(in srgb, var(--error) 13%, transparent);
+      border-left: 3px solid var(--error);
+    }
+    .code-area {
+      background: var(--content);
+      color: var(--code-foreground);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      tab-size: 2;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .btn-primary:hover {
+      filter: brightness(1.08);
+    }
+    .btn-secondary {
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover {
+      background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    }
+    .btn-danger {
+      background: color-mix(in srgb, var(--error) 16%, transparent);
+      color: var(--error);
+      border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+    }
+    .btn-danger:hover {
+      background: color-mix(in srgb, var(--error) 24%, transparent);
+    }
+    .toggle-track {
+      background: color-mix(in srgb, var(--foreground) 18%, transparent);
+      transition: background 150ms ease;
+    }
+    .toggle-track.on {
+      background: var(--primary);
+    }
+    .toast-enter {
+      animation: slideUp 180ms ease-out;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div class="min-h-screen flex flex-col">
+    <!-- Top Bar -->
+    <header class="sticky top-0 z-30 h-14 px-3 sm:px-5 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--sidebar)]">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button id="mobileMenuBtn" class="lg:hidden p-1.5 rounded-md btn-secondary" aria-label="Toggle navigation">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="w-7 h-7 rounded-lg flex items-center justify-center bg-[var(--primary)] text-[var(--primary-foreground)]">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </div>
+          <span class="font-semibold tracking-tight text-sm sm:text-base">SchemaHub</span>
+        </div>
+        <span class="text-[var(--muted-foreground)] hidden sm:inline">/</span>
+        <div class="hidden sm:flex items-center gap-1.5 text-xs min-w-0">
+          <span class="text-[var(--muted-foreground)] truncate">acme-fintech</span>
+          <span class="text-[var(--muted-foreground)]">/</span>
+          <span class="font-medium text-[var(--foreground)] truncate">payments-graph</span>
+          <span id="topVersionBadge" class="ml-1.5 px-2 py-0.5 rounded-full text-xs font-mono badge-safe">v14 · live</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="relative">
+          <button id="simMenuBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium btn-secondary flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-[var(--warning)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <span class="hidden sm:inline">Chaos Simulator</span>
+            <span class="sm:hidden">Simulate</span>
+          </button>
+          <div id="simDropdown" class="hidden absolute right-0 mt-1.5 w-72 rounded-lg surface-card shadow-lg p-2 space-y-1 z-50">
+            <div class="px-2 py-1 text-xs font-semibold text-[var(--muted-foreground)]">One-Click Demo Scenarios</div>
+            <button data-sim="breaking" class="w-full text-left px-2.5 py-2 rounded-md text-xs hover:bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] flex items-start gap-2">
+              <span class="w-2 h-2 rounded-full bg-[var(--error)] mt-1 shrink-0"></span>
+              <span><strong class="block text-[var(--foreground)]">Inject Breaking Change</strong><span class="text-[var(--muted-foreground)]">Drop field &amp; tighten input nullability</span></span>
+            </button>
+            <button data-sim="safe" class="w-full text-left px-2.5 py-2 rounded-md text-xs hover:bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] flex items-start gap-2">
+              <span class="w-2 h-2 rounded-full bg-[var(--success)] mt-1 shrink-0"></span>
+              <span><strong class="block text-[var(--foreground)]">Inject Safe Addition</strong><span class="text-[var(--muted-foreground)]">Add nullable field &amp; test auto-publish</span></span>
+            </button>
+            <button data-sim="flaky-webhook" class="w-full text-left px-2.5 py-2 rounded-md text-xs hover:bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] flex items-start gap-2">
+              <span class="w-2 h-2 rounded-full bg-[var(--warning)] mt-1 shrink-0"></span>
+              <span><strong class="block text-[var(--foreground)]">Trigger Flaky Webhook</strong><span class="text-[var(--muted-foreground)]">Fire 500 failure + retry log in Webhooks</span></span>
+            </button>
+            <button data-sim="ssrf" class="w-full text-left px-2.5 py-2 rounded-md text-xs hover:bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] flex items-start gap-2">
+              <span class="w-2 h-2 rounded-full bg-[var(--primary)] mt-1 shrink-0"></span>
+              <span><strong class="block text-[var(--foreground)]">Test SSRF Defense</strong><span class="text-[var(--muted-foreground)]">Attempt dispatch to 169.254.169.254</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="hidden md:flex items-center gap-2 pl-2 border-l border-[var(--border)]">
+          <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold badge-primary">RJ</div>
+          <div class="leading-tight">
+            <div class="text-xs font-medium">Ruth</div>
+            <div class="text-xs text-[var(--muted-foreground)]">ADMIN</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Layout -->
+    <div class="flex-1 flex min-w-0 relative">
+      <!-- Sidebar -->
+      <aside id="sidebar" class="hidden lg:flex w-60 shrink-0 flex-col justify-between border-r border-[var(--border)] bg-[var(--sidebar)] p-3">
+        <div class="space-y-4">
+          <div>
+            <div class="px-2.5 mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Graph Workspace</div>
+            <nav class="space-y-1" id="navList">
+              <button data-view="editor" class="nav-item active w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs">
+                <span class="flex items-center gap-2">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                  Schema Editor
+                </span>
+                <span class="text-xs font-mono text-[var(--muted-foreground)]">SDL</span>
+              </button>
+              <button data-view="proposals" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs">
+                <span class="flex items-center gap-2">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
+                  Proposals
+                </span>
+                <span id="navProposalCount" class="px-1.5 py-0.5 rounded-full text-xs font-mono badge-breaking">2</span>
+              </button>
+              <button data-view="versions" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs">
+                <span class="flex items-center gap-2">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  Versions &amp; Diff
+                </span>
+                <span id="navVersionCount" class="text-xs font-mono text-[var(--muted-foreground)]">v14</span>
+              </button>
+              <button data-view="docs" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs">
+                <span class="flex items-center gap-2">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                  Docs Explorer
+                </span>
+              </button>
+              <button data-view="webhooks" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs">
+                <span class="flex items-center gap-2">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></svg>
+                  Webhooks
+                </span>
+                <span id="navWebhookBadge" class="w-2 h-2 rounded-full bg-[var(--success)]" title="Subscriptions Live"></span>
+              </button>
+              <button data-view="settings" class="nav-item w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs">
+                <span class="flex items-center gap-2">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  Policy &amp; CI Keys
+                </span>
+              </button>
+            </nav>
+          </div>
+
+          <!-- Governance Quick Summary -->
+          <div class="rounded-lg surface-subtle p-3 space-y-2">
+            <div class="text-xs font-semibold flex items-center justify-between">
+              <span>Governance Gate</span>
+              <span class="px-1.5 py-0.5 rounded text-xs badge-safe">Active</span>
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)] space-y-1">
+              <div class="flex items-center justify-between">
+                <span>Breaking Gate</span>
+                <span id="sidebarBreakingPolicy" class="font-medium text-[var(--foreground)]">Require Admin</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span>WS Stream</span>
+                <span class="text-[var(--success)] font-mono">connected</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] space-y-1">
+          <div class="font-medium text-[var(--foreground)]">Interactive Prototype</div>
+          <div>Click presets, edit SDL, approve proposals, or replay webhooks.</div>
+        </div>
+      </aside>
+
+      <!-- Mobile Nav Drawer -->
+      <div id="mobileDrawer" class="hidden fixed inset-0 z-40 lg:hidden">
+        <div id="mobileBackdrop" class="absolute inset-0 bg-[color-mix(in_srgb,var(--background)_70%,transparent)]"></div>
+        <div class="relative w-64 max-w-[80vw] h-full bg-[var(--sidebar)] border-r border-[var(--border)] p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+            <span class="font-semibold text-sm">payments-graph</span>
+            <button id="closeDrawerBtn" class="p-1 rounded btn-secondary text-xs">Close</button>
+          </div>
+          <div id="mobileNavSlot" class="space-y-1"></div>
+        </div>
+      </div>
+
+      <!-- Main Workspace Canvas -->
+      <main class="flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden">
+        <!-- VIEW 1: SCHEMA EDITOR -->
+        <section id="view-editor" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-lg font-semibold">Schema Editor &amp; Breaking-Change Inspector</h1>
+              <p class="text-xs text-[var(--muted-foreground)]">Edit GraphQL SDL below — the AST engine compares your draft live against active head (<span id="editorHeadLabel" class="font-mono text-[var(--foreground)]">v14</span>).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button data-preset="current" class="px-2.5 py-1.5 rounded-md text-xs btn-secondary">Reset to Head</button>
+              <button data-preset="safe" class="px-2.5 py-1.5 rounded-md text-xs btn-secondary">Load Safe Edit</button>
+              <button data-preset="dangerous" class="px-2.5 py-1.5 rounded-md text-xs btn-secondary">Load Dangerous Edit</button>
+              <button data-preset="breaking" class="px-2.5 py-1.5 rounded-md text-xs btn-danger">Load Breaking Edit</button>
+            </div>
+          </div>
+
+          <!-- Split Pane -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <!-- Left: SDL Editor -->
+            <div class="xl:col-span-7 rounded-xl surface-card overflow-hidden flex flex-col">
+              <div class="px-3.5 py-2.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 bg-[var(--sidebar)]">
+                <div class="flex items-center gap-2 text-xs">
+                  <span class="font-mono font-medium">schema.graphql</span>
+                  <span id="editorHash" class="px-2 py-0.5 rounded font-mono text-xs badge-neutral">sha256: 9f4e...2a1c</span>
+                </div>
+                <div class="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+                  <span>UTF-8</span>
+                  <span>·</span>
+                  <span id="editorLineCount" class="font-mono">38 lines</span>
+                </div>
+              </div>
+              <div class="relative flex min-h-[420px]">
+                <div id="lineNumbers" class="select-none py-3 px-2.5 text-right font-mono text-xs text-[var(--muted-foreground)] border-r border-[var(--card-border)] bg-[var(--sidebar)] leading-[1.6]"></div>
+                <textarea id="sdlTextarea" spellcheck="false" class="code-area flex-1 w-full p-3 resize-none focus:outline-none min-h-[420px]"></textarea>
+              </div>
+              <!-- Lint Bar -->
+              <div id="lintBar" class="px-3.5 py-2 border-t border-[var(--border)] bg-[var(--sidebar)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="text-[var(--success)] font-medium">AST Valid · 0 Syntax Errors · 0 Lint Warnings</span>
+                <span class="text-[var(--muted-foreground)]">Engine: graphql-js AST</span>
+              </div>
+            </div>
+
+            <!-- Right: Live Diff & Policy Gate -->
+            <div class="xl:col-span-5 space-y-4 flex flex-col">
+              <!-- Policy Gate Card -->
+              <div id="gateCard" class="rounded-xl surface-card p-4 space-y-3">
+                <!-- Dynamically rendered -->
+              </div>
+
+              <!-- Structured Changes List -->
+              <div class="rounded-xl surface-card overflow-hidden flex-1 flex flex-col">
+                <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Detected AST Changes</span>
+                  <div id="diffCounters" class="flex items-center gap-1.5 text-xs"></div>
+                </div>
+                <div id="diffChangeList" class="p-3 space-y-2.5 max-h-[340px] overflow-y-auto">
+                  <!-- Dynamically rendered -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: PROPOSALS -->
+        <section id="view-proposals" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-lg font-semibold">Schema Change Proposals</h1>
+              <p class="text-xs text-[var(--muted-foreground)]">Breaking or policy-gated changes require ADMIN/OWNER review before updating the active schema head.</p>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs">
+              <button data-prop-filter="ALL" class="prop-filter-btn px-2.5 py-1.5 rounded-md badge-primary font-medium">All</button>
+              <button data-prop-filter="OPEN" class="prop-filter-btn px-2.5 py-1.5 rounded-md btn-secondary">Open</button>
+              <button data-prop-filter="MERGED" class="prop-filter-btn px-2.5 py-1.5 rounded-md btn-secondary">Merged</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Proposal List -->
+            <div id="proposalList" class="lg:col-span-4 space-y-2.5"></div>
+            <!-- Proposal Detail -->
+            <div id="proposalDetail" class="lg:col-span-8 rounded-xl surface-card p-5 space-y-4"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: VERSIONS & DIFF -->
+        <section id="view-versions" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-lg font-semibold">Immutable Version Registry</h1>
+              <p class="text-xs text-[var(--muted-foreground)]">Every published schema snapshot is append-only, hashed canonically, and auditable.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-[var(--muted-foreground)]">Compare:</span>
+              <select id="compareBase" class="px-2.5 py-1.5 rounded-md surface-card text-xs font-mono"></select>
+              <span class="text-[var(--muted-foreground)]">→</span>
+              <select id="compareTarget" class="px-2.5 py-1.5 rounded-md surface-card text-xs font-mono"></select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div id="versionTimeline" class="lg:col-span-4 space-y-2.5"></div>
+            <div class="lg:col-span-8 rounded-xl surface-card overflow-hidden">
+              <div id="versionDiffHeader" class="px-4 py-3 border-b border-[var(--border)] bg-[var(--sidebar)] flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+              <div id="versionDiffBody" class="code-area p-3 overflow-x-auto space-y-0.5 text-xs"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: DOCS EXPLORER -->
+        <section id="view-docs" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-lg font-semibold">Auto-Generated API Documentation</h1>
+              <p class="text-xs text-[var(--muted-foreground)]">Derived live from the active published schema — zero manual doc maintenance.</p>
+            </div>
+            <input id="docsSearch" type="text" placeholder="Filter types or fields..." class="px-3 py-1.5 rounded-md surface-card text-xs w-full sm:w-64 focus:outline-none" />
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Type Tree -->
+            <div id="docsTypeList" class="lg:col-span-3 rounded-xl surface-card p-3 space-y-1"></div>
+            <!-- Type Details -->
+            <div id="docsTypeDetail" class="lg:col-span-5 rounded-xl surface-card p-4 space-y-3"></div>
+            <!-- Quick Query Sandbox -->
+            <div class="lg:col-span-4 rounded-xl surface-card overflow-hidden flex flex-col">
+              <div class="px-3.5 py-2.5 border-b border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-between">
+                <span class="text-xs font-semibold">Query Sandbox (Mock)</span>
+                <button id="runMockQueryBtn" class="px-2.5 py-1 rounded text-xs font-medium btn-primary">Run Query</button>
+              </div>
+              <textarea id="mockQueryInput" rows="7" class="code-area p-3 w-full border-b border-[var(--border)] focus:outline-none resize-none">query GetPayment {
+  payment(id: "pay_91x8a") {
+    id
+    amountCents
+    currency
+    status
+    customer { email }
+  }
+}</textarea>
+              <div class="px-3.5 py-1.5 text-xs text-[var(--muted-foreground)] bg-[var(--sidebar)] border-b border-[var(--border)] flex justify-between">
+                <span>Response</span>
+                <span id="mockLatency" class="font-mono text-[var(--success)]">200 OK · 18ms</span>
+              </div>
+              <pre id="mockQueryOutput" class="code-area p-3 text-xs overflow-x-auto flex-1 m-0"></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: WEBHOOKS -->
+        <section id="view-webhooks" class="hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-lg font-semibold">Signed Webhooks &amp; Live Delivery Console</h1>
+              <p class="text-xs text-[var(--muted-foreground)]">HMAC-SHA256 signed payloads, BullMQ exponential retries, circuit breakers, and SSRF IP blocking.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnSimFlaky" class="px-2.5 py-1.5 rounded-md text-xs btn-secondary">Simulate 500 + Retry</button>
+              <button id="btnSimSsrf" class="px-2.5 py-1.5 rounded-md text-xs btn-danger">Test SSRF Block</button>
+            </div>
+          </div>
+
+          <!-- Endpoints Strip -->
+          <div id="webhookEndpointsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+
+          <!-- Deliveries Master-Detail -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-7 rounded-xl surface-card overflow-hidden">
+              <div class="px-4 py-3 border-b border-[var(--border)] bg-[var(--sidebar)] flex items-center justify-between text-xs">
+                <span class="font-semibold">Recent Deliveries</span>
+                <span class="text-[var(--success)] font-mono flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[var(--success)]"></span> Live via graphql-ws</span>
+              </div>
+              <div id="webhookDeliveriesList" class="divide-y divide-[var(--card-border)]"></div>
+            </div>
+            <div id="webhookDeliveryDetail" class="lg:col-span-5 rounded-xl surface-card p-4 space-y-3"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: POLICY & CI KEYS -->
+        <section id="view-settings" class="hidden space-y-4">
+          <div>
+            <h1 class="text-lg font-semibold">Governance Policy &amp; Scoped CI API Keys</h1>
+            <p class="text-xs text-[var(--muted-foreground)]">Configure breaking-change gates, custom lint rules, and programmatic keys for CI/CD checks.</p>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- Governance Toggles -->
+            <div class="rounded-xl surface-card p-5 space-y-4">
+              <h2 class="text-sm font-semibold">Breaking-Change &amp; Lint Rules</h2>
+              <div id="policyToggles" class="space-y-3"></div>
+            </div>
+
+            <!-- Scoped API Keys -->
+            <div class="rounded-xl surface-card p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-semibold">Scoped Project API Keys</h2>
+                <button id="createKeyBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium btn-primary">+ Generate CI Key</button>
+              </div>
+              <div id="newKeyBanner" class="hidden rounded-lg p-3 badge-safe text-xs space-y-1">
+                <div class="font-semibold">New API Key Created (shown once — stored as SHA-256 hash)</div>
+                <code id="newKeyValue" class="block font-mono break-all"></code>
+              </div>
+              <div id="apiKeysList" class="space-y-2.5"></div>
+              <div class="pt-3 border-t border-[var(--border)] space-y-1.5">
+                <div class="text-xs font-semibold text-[var(--muted-foreground)]">CI Pre-Merge Check Command</div>
+                <pre class="code-area p-2.5 rounded-lg text-xs overflow-x-auto m-0">curl -X POST https://api.schemahub.dev/api/v1/projects/payments-graph/checks \
+  -H "Authorization: Bearer sh_live_8f2a..." \
+  -H "Content-Type: application/json" \
+  -d '{"sdl": "..."}'</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-lg surface-card shadow-lg text-xs font-medium toast-enter"></div>
+
+  <script>
+    // ---------- SEED DATA ----------
+    const BASE_SDL_V14 = `"""Represents a settled or pending fintech payment."""
+type Payment {
+  id: ID!
+  amountCents: Int!
+  currency: String!
+  status: PaymentStatus!
+  customer: Customer!
+  legacyEmail: String @deprecated(reason: "Use customer.email instead")
+  createdAt: String!
+}
+
+type Customer {
+  id: ID!
+  email: String!
+  phone: String
+  nickname: String
+}
+
+enum PaymentStatus {
+  PENDING
+  SETTLED
+  FAILED
+}
+
+input CreatePaymentInput {
+  amountCents: Int!
+  currency: String!
+  customerId: ID!
+  phone: String
+  idempotencyKey: String!
+}
+
+type Query {
+  payment(id: ID!): Payment
+  payments(limit: Int = 20): [Payment!]!
+}
+
+type Mutation {
+  createPayment(input: CreatePaymentInput!): Payment!
+}`;
+
+    const PRESETS = {
+      current: BASE_SDL_V14,
+      safe: BASE_SDL_V14.replace(
+        '  createdAt: String!\n}',
+        '  createdAt: String!\n  receiptUrl: String\n  settlementBatchId: ID\n}'
+      ),
+      dangerous: BASE_SDL_V14
+        .replace('  FAILED\n}', '  FAILED\n  REFUNDED\n}')
+        .replace('limit: Int = 20', 'limit: Int = 50'),
+      breaking: BASE_SDL_V14
+        .replace('  legacyEmail: String @deprecated(reason: "Use customer.email instead")\n', '')
+        .replace('  amountCents: Int!', '  amountCents: Int')
+        .replace('  phone: String\n  idempotencyKey: String!', '  phone: String!\n  idempotencyKey: String!')
+        .replace('  receiptUrl: String', '')
+    };
+
+    const state = {
+      view: 'editor',
+      currentHeadVersion: 14,
+      headSdl: BASE_SDL_V14,
+      draftSdl: PRESETS.breaking,
+      policy: {
+        requireApprovalForBreaking: true,
+        requireApprovalForDangerous: false,
+        requireDeprecationReason: true,
+        requireDescriptions: false
+      },
+      versions: [
+        {
+          number: 14,
+          hash: '9f4e81c2a90b7d31',
+          author: 'Ruth (Web IDE)',
+          via: 'USER',
+          message: 'Add optional nickname to Customer',
+          createdAt: '2 hours ago',
+          counts: { breaking: 0, dangerous: 0, safe: 1 },
+          sdl: BASE_SDL_V14
+        },
+        {
+          number: 13,
+          hash: '7c21b04e331f99a2',
+          author: 'GitHub Actions CI',
+          via: 'API_KEY',
+          message: 'Deprecate Payment.legacyEmail ahead of v15 cleanup',
+          createdAt: 'Yesterday',
+          counts: { breaking: 0, dangerous: 1, safe: 1 },
+          sdl: BASE_SDL_V14.replace('  nickname: String\n', '')
+        },
+        {
+          number: 12,
+          hash: '4a08df12e76b22c0',
+          author: 'David (Proposal #39)',
+          via: 'USER',
+          message: 'Add idempotencyKey to CreatePaymentInput',
+          createdAt: '4 days ago',
+          counts: { breaking: 1, dangerous: 0, safe: 2 },
+          sdl: BASE_SDL_V14.replace('  nickname: String\n', '').replace('  idempotencyKey: String!\n', '')
+        }
+      ],
+      proposalFilter: 'ALL',
+      selectedProposalId: 42,
+      proposals: [
+        {
+          id: 42,
+          title: 'Remove legacyEmail & enforce phone on CreatePaymentInput',
+          author: 'Chidi (MEMBER)',
+          status: 'OPEN',
+          baseVersion: 14,
+          createdAt: '42m ago',
+          sdl: PRESETS.breaking,
+          changes: [
+            { criticality: 'BREAKING', code: 'FIELD_REMOVED', path: 'Payment.legacyEmail', message: 'Field legacyEmail was removed from object type Payment.' },
+            { criticality: 'BREAKING', code: 'FIELD_TYPE_CHANGED', path: 'Payment.amountCents', message: 'Output field Payment.amountCents widened from Int! to nullable Int (covariant break).' },
+            { criticality: 'BREAKING', code: 'INPUT_FIELD_TYPE_CHANGED', path: 'CreatePaymentInput.phone', message: 'Input field phone narrowed from String to non-null String! (contravariant break).' }
+          ],
+          reviews: [
+            { reviewer: 'Chidi', role: 'MEMBER', decision: 'COMMENTED', body: 'Mobile v3.4 already migrated off legacyEmail. Need Admin sign-off for the override.', at: '40m ago' }
+          ]
+        },
+        {
+          id: 41,
+          title: 'Add REFUNDED status & increase default payments limit',
+          author: 'Ada (MEMBER)',
+          status: 'OPEN',
+          baseVersion: 13, // Stale! Head is v14
+          createdAt: '5h ago',
+          sdl: PRESETS.dangerous,
+          changes: [
+            { criticality: 'DANGEROUS', code: 'ENUM_VALUE_ADDED', path: 'PaymentStatus.REFUNDED', message: 'Enum value REFUNDED added — may break exhaustive switch statements in mobile clients.' },
+            { criticality: 'DANGEROUS', code: 'INPUT_FIELD_DEFAULT_CHANGED', path: 'Query.payments.limit', message: 'Default value changed from 20 to 50.' }
+          ],
+          reviews: []
+        },
+        {
+          id: 40,
+          title: 'Add customer nickname field',
+          author: 'Ruth (ADMIN)',
+          status: 'MERGED',
+          baseVersion: 13,
+          mergedVersion: 14,
+          createdAt: '2h ago',
+          sdl: BASE_SDL_V14,
+          changes: [
+            { criticality: 'SAFE', code: 'FIELD_ADDED', path: 'Customer.nickname', message: 'Nullable field nickname: String added to Customer.' }
+          ],
+          reviews: [
+            { reviewer: 'Ruth', role: 'ADMIN', decision: 'APPROVED', body: 'Additive change, safe for all clients.', at: '2h ago' }
+          ]
+        }
+      ],
+      selectedDocType: 'Payment',
+      webhooks: [
+        { id: 'wh_1', name: 'Slack #api-releases', url: 'https://hooks.slack.com/services/T00/B00/XYZ', active: true, failures: 0, events: ['schema.published', 'proposal.opened'] },
+        { id: 'wh_2', name: 'Staging Gateway Reload', url: 'https://gateway.acme.dev/internal/reload', active: true, failures: 1, events: ['schema.published'] },
+        { id: 'wh_3', name: 'Legacy Billing Consumer', url: 'https://billing-old.acme.dev/hook', active: false, failures: 10, disabledReason: 'CONSECUTIVE_FAILURES', events: ['schema.breaking_detected'] }
+      ],
+      selectedDeliveryId: 'del_9042',
+      deliveries: [
+        {
+          id: 'del_9042',
+          endpointName: 'Slack #api-releases',
+          event: 'schema.published',
+          status: 'SUCCEEDED',
+          createdAt: '2h ago',
+          payload: { event: 'schema.published', project: 'payments-graph', version: 14, breaking: 0, safe: 1 },
+          attempts: [
+            { number: 1, status: 200, durationMs: 142, error: null, body: '{"ok":true}' }
+          ]
+        },
+        {
+          id: 'del_9041',
+          endpointName: 'Staging Gateway Reload',
+          event: 'schema.breaking_detected',
+          status: 'FAILED_PERMANENT',
+          createdAt: '42m ago',
+          payload: { event: 'schema.breaking_detected', project: 'payments-graph', proposalId: 42, breakingCount: 3 },
+          attempts: [
+            { number: 1, status: 500, durationMs: 312, error: 'HTTP_ERROR', body: 'upstream gateway timeout' },
+            { number: 2, status: 502, durationMs: 5004, error: 'TIMEOUT', body: 'Request exceeded 5000ms limit' }
+          ]
+        }
+      ],
+      apiKeys: [
+        { id: 'key_1', name: 'GitHub Actions CI', prefix: 'sh_live_8f2a', scopes: ['schema:check', 'schema:publish'], lastUsed: '14m ago', revoked: false },
+        { id: 'key_2', name: 'Docs Portal Reader', prefix: 'sh_live_3c91', scopes: ['schema:read'], lastUsed: '3h ago', revoked: false }
+      ]
+    };
+
+    // ---------- LIGHTWEIGHT SDL ANALYZER (Client-Side Prototype Engine) ----------
+    function parseSimpleSchema(sdl) {
+      const blocks = {};
+      const blockRegex = /(type|input|enum)\s+(\w+)\s*\{([\s\S]*?)\}/g;
+      let match;
+      while ((match = blockRegex.exec(sdl)) !== null) {
+        const [, kind, name, body] = match;
+        const members = {};
+        body.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#') && !l.startsWith('"""')).forEach(line => {
+          if (kind === 'enum') {
+            const val = line.split(/\s+/)[0];
+            if (val) members[val] = { raw: line };
+          } else {
+            const fieldMatch = line.match(/^(\w+)(\([^)]*\))?\s*:\s*([^\s@]+)(.*)$/);
+            if (fieldMatch) {
+              members[fieldMatch[1]] = {
+                args: fieldMatch[2] || '',
+                type: fieldMatch[3],
+                directives: (fieldMatch[4] || '').trim(),
+                raw: line
+              };
+            }
+          }
+        });
+        blocks[name] = { kind, name, members };
+      }
+      return blocks;
+    }
+
+    function diffSdl(oldSdl, newSdl) {
+      const changes = [];
+      const lint = [];
+
+      // Basic syntax balance check
+      const openBraces = (newSdl.match(/\{/g) || []).length;
+      const closeBraces = (newSdl.match(/\}/g) || []).length;
+      if (openBraces !== closeBraces || openBraces === 0) {
+        return { syntaxError: 'Syntax Error: Unbalanced braces or empty GraphQL SDL document.', changes: [], lint: [] };
+      }
+
+      const oldAst = parseSimpleSchema(oldSdl);
+      const newAst = parseSimpleSchema(newSdl);
+
+      // Lint checks
+      Object.values(newAst).forEach(block => {
+        if (block.kind === 'input' && !block.name.endsWith('Input')) {
+          lint.push({ severity: 'WARN', rule: 'INPUT_TYPE_SUFFIX', message: `Input "${block.name}" should end with "Input".` });
+        }
+        Object.entries(block.members).forEach(([mName, m]) => {
+          if (state.policy.requireDeprecationReason && m.directives && m.directives.includes('@deprecated') && !m.directives.includes('reason:')) {
+            lint.push({ severity: 'ERROR', rule: 'REQUIRE_DEPRECATION_REASON', message: `${block.name}.${mName} uses @deprecated without a reason.` });
+          }
+        });
+      });
+
+      // Compare removed types & changed members
+      Object.entries(oldAst).forEach(([typeName, oldBlock]) => {
+        const newBlock = newAst[typeName];
+        if (!newBlock) {
+          changes.push({ criticality: 'BREAKING', code: 'TYPE_REMOVED', path: typeName, message: `Type ${typeName} was removed.` });
+          return;
+        }
+        if (oldBlock.kind !== newBlock.kind) {
+          changes.push({ criticality: 'BREAKING', code: 'TYPE_KIND_CHANGED', path: typeName, message: `${typeName} changed kind from ${oldBlock.kind} to ${newBlock.kind}.` });
+          return;
+        }
+        Object.entries(oldBlock.members).forEach(([mName, oldM]) => {
+          const newM = newBlock.members[mName];
+          if (!newM) {
+            const code = oldBlock.kind === 'enum' ? 'ENUM_VALUE_REMOVED' : oldBlock.kind === 'input' ? 'INPUT_FIELD_REMOVED' : 'FIELD_REMOVED';
+            changes.push({ criticality: 'BREAKING', code, path: `${typeName}.${mName}`, message: `${oldBlock.kind === 'enum' ? 'Enum value' : 'Field'} ${mName} was removed from ${typeName}.` });
+            return;
+          }
+          if (oldBlock.kind !== 'enum') {
+            if (oldM.type !== newM.type) {
+              const oldNonNull = oldM.type.endsWith('!');
+              const newNonNull = newM.type.endsWith('!');
+              const sameBase = oldM.type.replace(/!$/, '') === newM.type.replace(/!$/, '');
+              if (oldBlock.kind === 'type') {
+                // Output covariance
+                if (sameBase && !oldNonNull && newNonNull) {
+                  changes.push({ criticality: 'SAFE', code: 'FIELD_TYPE_NARROWED', path: `${typeName}.${mName}`, message: `Output ${typeName}.${mName} narrowed safely from ${oldM.type} to ${newM.type}.` });
+                } else {
+                  changes.push({ criticality: 'BREAKING', code: 'FIELD_TYPE_CHANGED', path: `${typeName}.${mName}`, message: `Output ${typeName}.${mName} changed incompatibly from ${oldM.type} to ${newM.type}.` });
+                }
+              } else {
+                // Input contravariance
+                if (sameBase && oldNonNull && !newNonNull) {
+                  changes.push({ criticality: 'SAFE', code: 'INPUT_FIELD_TYPE_WIDENED', path: `${typeName}.${mName}`, message: `Input ${typeName}.${mName} widened safely from ${oldM.type} to ${newM.type}.` });
+                } else {
+                  changes.push({ criticality: 'BREAKING', code: 'INPUT_FIELD_TYPE_CHANGED', path: `${typeName}.${mName}`, message: `Input ${typeName}.${mName} tightened from ${oldM.type} to ${newM.type} (contravariant break).` });
+                }
+              }
+            }
+            if (oldM.args !== newM.args) {
+              if (oldM.args.includes('=') && newM.args.includes('=')) {
+                changes.push({ criticality: 'DANGEROUS', code: 'INPUT_FIELD_DEFAULT_CHANGED', path: `${typeName}.${mName}`, message: `Argument default changed: ${oldM.args} → ${newM.args}.` });
+              } else {
+                changes.push({ criticality: 'BREAKING', code: 'FIELD_ARGUMENT_CHANGED', path: `${typeName}.${mName}`, message: `Arguments changed from ${oldM.args || '(none)'} to ${newM.args || '(none)'}.` });
+              }
+            }
+            if (!oldM.directives.includes('@deprecated') && newM.directives.includes('@deprecated')) {
+              changes.push({ criticality: 'DANGEROUS', code: 'FIELD_DEPRECATED', path: `${typeName}.${mName}`, message: `Field ${typeName}.${mName} was marked @deprecated.` });
+            }
+          }
+        });
+      });
+
+      // Added types & members
+      Object.entries(newAst).forEach(([typeName, newBlock]) => {
+        const oldBlock = oldAst[typeName];
+        if (!oldBlock) {
+          changes.push({ criticality: 'SAFE', code: 'TYPE_ADDED', path: typeName, message: `Added new ${newBlock.kind} ${typeName}.` });
+          return;
+        }
+        Object.entries(newBlock.members).forEach(([mName, newM]) => {
+          if (!oldBlock.members[mName]) {
+            if (newBlock.kind === 'enum') {
+              changes.push({ criticality: 'DANGEROUS', code: 'ENUM_VALUE_ADDED', path: `${typeName}.${mName}`, message: `Enum value ${mName} added to ${typeName} (check exhaustive switches).` });
+            } else if (newBlock.kind === 'input' && newM.type.endsWith('!')) {
+              changes.push({ criticality: 'BREAKING', code: 'INPUT_FIELD_ADDED_REQUIRED', path: `${typeName}.${mName}`, message: `Required input field ${mName}: ${newM.type} added without default.` });
+            } else {
+              changes.push({ criticality: 'SAFE', code: 'FIELD_ADDED', path: `${typeName}.${mName}`, message: `Added ${mName}: ${newM.type} to ${typeName}.` });
+            }
+          }
+        });
+      });
+
+      return { syntaxError: null, changes, lint };
+    }
+
+    function fakeHash(str) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      return (h >>> 0).toString(16).padStart(8, '0') + 'c2a9';
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    // ---------- RENDER: NAVIGATION ----------
+    function switchView(viewName) {
+      state.view = viewName;
+      ['editor', 'proposals', 'versions', 'docs', 'webhooks', 'settings'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+      });
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === viewName);
+      });
+      document.getElementById('mobileDrawer').classList.add('hidden');
+      renderAll();
+    }
+
+    // ---------- RENDER: EDITOR ----------
+    function renderEditor() {
+      const textarea = document.getElementById('sdlTextarea');
+      if (textarea.value !== state.draftSdl) textarea.value = state.draftSdl;
+
+      const lines = state.draftSdl.split('\n');
+      document.getElementById('editorLineCount').textContent = `${lines.length} lines`;
+      document.getElementById('lineNumbers').innerHTML = lines.map((_, i) => `<div>${i + 1}</div>`).join('');
+      document.getElementById('editorHash').textContent = `sha256: ${fakeHash(state.draftSdl)}`;
+      document.getElementById('editorHeadLabel').textContent = `v${state.currentHeadVersion}`;
+
+      const result = diffSdl(state.headSdl, state.draftSdl);
+      const lintBar = document.getElementById('lintBar');
+      const gateCard = document.getElementById('gateCard');
+      const diffCounters = document.getElementById('diffCounters');
+      const diffList = document.getElementById('diffChangeList');
+
+      if (result.syntaxError) {
+        lintBar.innerHTML = `<span class="text-[var(--error)] font-medium">${result.syntaxError}</span><span class="text-[var(--muted-foreground)]">graphql-js</span>`;
+        diffCounters.innerHTML = `<span class="px-2 py-0.5 rounded badge-breaking">Invalid SDL</span>`;
+        gateCard.innerHTML = `
+          <div class="flex items-center gap-2 text-[var(--error)] font-semibold text-sm">Syntax Error — Fix SDL to run AST Diff</div>
+          <p class="text-xs text-[var(--muted-foreground)]">${result.syntaxError}</p>
+        `;
+        diffList.innerHTML = `<div class="text-xs text-[var(--muted-foreground)] p-3 text-center">Fix syntax errors to inspect schema changes.</div>`;
+        return;
+      }
+
+      const breaking = result.changes.filter(c => c.criticality === 'BREAKING');
+      const dangerous = result.changes.filter(c => c.criticality === 'DANGEROUS');
+      const safe = result.changes.filter(c => c.criticality === 'SAFE');
+
+      const lintText = result.lint.length
+        ? `<span class="text-[var(--warning)] font-medium">AST Valid · ${result.lint.length} Lint Diagnostic(s): ${result.lint[0].rule}</span>`
+        : `<span class="text-[var(--success)] font-medium">AST Valid · 0 Syntax Errors · 0 Lint Warnings</span>`;
+      lintBar.innerHTML = `${lintText}<span class="text-[var(--muted-foreground)]">Engine: graphql-js AST</span>`;
+
+      diffCounters.innerHTML = `
+        <span class="px-2 py-0.5 rounded-full font-mono badge-breaking">${breaking.length} breaking</span>
+        <span class="px-2 py-0.5 rounded-full font-mono badge-dangerous">${dangerous.length} dangerous</span>
+        <span class="px-2 py-0.5 rounded-full font-mono badge-safe">${safe.length} safe</span>
+      `;
+
+      const gatedByBreaking = breaking.length > 0 && state.policy.requireApprovalForBreaking;
+      const gatedByDangerous = dangerous.length > 0 && state.policy.requireApprovalForDangerous;
+
+      if (result.changes.length === 0) {
+        gateCard.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold">No Changes Detected</span>
+            <span class="px-2 py-0.5 rounded-full text-xs badge-neutral">Idempotent</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">Your canonical SDL matches live head <span class="font-mono">v${state.currentHeadVersion}</span>. Edit the schema or pick a preset above to test the breaking-change gate.</p>
+        `;
+      } else if (gatedByBreaking || gatedByDangerous) {
+        gateCard.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold text-[var(--error)]">Direct Publish Blocked by Policy</span>
+            <span class="px-2 py-0.5 rounded-full text-xs badge-breaking">Approval Required</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">Detected <strong>${breaking.length} breaking</strong> and <strong>${dangerous.length} dangerous</strong> change(s). Open a Proposal so an ADMIN can review the diff and approve an override.</p>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button id="openProposalBtn" class="px-3 py-1.5 rounded-md text-xs font-medium btn-primary">Open Change Proposal</button>
+            <button disabled class="px-3 py-1.5 rounded-md text-xs btn-secondary opacity-50 cursor-not-allowed">Publish v${state.currentHeadVersion + 1} (Blocked)</button>
+          </div>
+        `;
+        document.getElementById('openProposalBtn').onclick = () => {
+          const nextId = Math.max(...state.proposals.map(p => p.id)) + 1;
+          state.proposals.unshift({
+            id: nextId,
+            title: `Schema update (${breaking.length} breaking, ${dangerous.length} dangerous)`,
+            author: 'Ruth (ADMIN)',
+            status: 'OPEN',
+            baseVersion: state.currentHeadVersion,
+            createdAt: 'Just now',
+            sdl: state.draftSdl,
+            changes: result.changes,
+            reviews: []
+          });
+          state.deliveries.unshift({
+            id: 'del_' + (9043 + state.deliveries.length),
+            endpointName: 'Slack #api-releases',
+            event: 'proposal.opened',
+            status: 'SUCCEEDED',
+            createdAt: 'Just now',
+            payload: { event: 'proposal.opened', proposalId: nextId, breaking: breaking.length },
+            attempts: [{ number: 1, status: 200, durationMs: 118, error: null, body: '{"ok":true}' }]
+          });
+          state.selectedProposalId = nextId;
+          showToast(`Opened Proposal #${nextId} and dispatched proposal.opened webhook.`);
+          switchView('proposals');
+        };
+      } else {
+        gateCard.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold text-[var(--success)]">Policy Passed — Backward Compatible</span>
+            <span class="px-2 py-0.5 rounded-full text-xs badge-safe">Ready to Publish</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">Zero breaking changes detected against <span class="font-mono">v${state.currentHeadVersion}</span>. Publishing acquires a PostgreSQL row lock and atomically creates <span class="font-mono">v${state.currentHeadVersion + 1}</span>.</p>
+          <div class="flex items-center gap-2 pt-1">
+            <button id="publishNowBtn" class="px-3 py-1.5 rounded-md text-xs font-medium btn-primary">Publish v${state.currentHeadVersion + 1}</button>
+          </div>
+        `;
+        document.getElementById('publishNowBtn').onclick = () => {
+          const nextVer = state.currentHeadVersion + 1;
+          state.currentHeadVersion = nextVer;
+          state.headSdl = state.draftSdl;
+          state.versions.unshift({
+            number: nextVer,
+            hash: fakeHash(state.draftSdl),
+            author: 'Ruth (Web IDE)',
+            via: 'USER',
+            message: `Published ${safe.length} safe, ${dangerous.length} dangerous change(s)`,
+            createdAt: 'Just now',
+            counts: { breaking: 0, dangerous: dangerous.length, safe: safe.length },
+            sdl: state.draftSdl
+          });
+          state.deliveries.unshift({
+            id: 'del_' + (9043 + state.deliveries.length),
+            endpointName: 'Slack #api-releases',
+            event: 'schema.published',
+            status: 'SUCCEEDED',
+            createdAt: 'Just now',
+            payload: { event: 'schema.published', project: 'payments-graph', version: nextVer, safe: safe.length },
+            attempts: [{ number: 1, status: 200, durationMs: 129, error: null, body: '{"ok":true}' }]
+          });
+          showToast(`Published v${nextVer}! Fired schema.published webhook & live subscription.`);
+          renderAll();
+        };
+      }
+
+      if (result.changes.length === 0) {
+        diffList.innerHTML = `<div class="text-xs text-[var(--muted-foreground)] p-4 text-center">No AST differences from live schema v${state.currentHeadVersion}.</div>`;
+      } else {
+        diffList.innerHTML = result.changes.map(c => {
+          const cls = c.criticality === 'BREAKING' ? 'badge-breaking' : c.criticality === 'DANGEROUS' ? 'badge-dangerous' : 'badge-safe';
+          return `
+            <div class="rounded-lg surface-subtle p-3 space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-mono text-xs font-semibold">${c.path}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs font-mono ${cls}">${c.criticality}</span>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)]">${c.message}</div>
+              <div class="text-xs font-mono text-[var(--muted-foreground)]">Rule: ${c.code}</div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // ---------- RENDER: PROPOSALS ----------
+    function renderProposals() {
+      const listEl = document.getElementById('proposalList');
+      const detailEl = document.getElementById('proposalDetail');
+      const filtered = state.proposals.filter(p => state.proposalFilter === 'ALL' || p.status === state.proposalFilter);
+
+      listEl.innerHTML = filtered.map(p => {
+        const isStale = p.status === 'OPEN' && p.baseVersion !== state.currentHeadVersion;
+        const selected = p.id === state.selectedProposalId;
+        const breakingCnt = p.changes.filter(c => c.criticality === 'BREAKING').length;
+        return `
+          <button data-select-prop="${p.id}" class="w-full text-left rounded-xl p-3.5 surface-card space-y-2 transition ${selected ? 'ring-2 ring-[var(--primary)]' : ''}">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="font-mono text-[var(--muted-foreground)]">#${p.id} · base v${p.baseVersion}</span>
+              <div class="flex items-center gap-1">
+                ${isStale ? '<span class="px-1.5 py-0.5 rounded badge-dangerous font-mono">STALE</span>' : ''}
+                <span class="px-1.5 py-0.5 rounded font-mono ${p.status === 'MERGED' ? 'badge-safe' : 'badge-primary'}">${p.status}</span>
+              </div>
+            </div>
+            <div class="text-xs font-semibold leading-snug">${p.title}</div>
+            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+              <span>${p.author}</span>
+              ${breakingCnt > 0 ? `<span class="text-[var(--error)] font-mono">${breakingCnt} breaking</span>` : `<span>${p.createdAt}</span>`}
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-select-prop]').forEach(btn => {
+        btn.onclick = () => { state.selectedProposalId = Number(btn.dataset.selectProp); renderProposals(); };
+      });
+
+      const prop = state.proposals.find(p => p.id === state.selectedProposalId) || filtered[0];
+      if (!prop) {
+        detailEl.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">Select a proposal to review.</div>`;
+        return;
+      }
+      const isStale = prop.status === 'OPEN' && prop.baseVersion !== state.currentHeadVersion;
+
+      detailEl.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs text-[var(--muted-foreground)]">Proposal #${prop.id}</span>
+              <span class="px-2 py-0.5 rounded-full text-xs font-mono ${prop.status === 'MERGED' ? 'badge-safe' : 'badge-primary'}">${prop.status}</span>
+              ${isStale ? '<span class="px-2 py-0.5 rounded-full text-xs font-mono badge-dangerous">STALE (Head is v' + state.currentHeadVersion + ')</span>' : ''}
+            </div>
+            <h2 class="text-base font-semibold mt-1">${prop.title}</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Opened by ${prop.author} · ${prop.createdAt} · Base version <span class="font-mono">v${prop.baseVersion}</span></p>
+          </div>
+        </div>
+
+        ${isStale ? `
+          <div class="rounded-lg p-3 badge-dangerous flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span><strong>Staleness Guard:</strong> Head moved from v${prop.baseVersion} to v${state.currentHeadVersion}. Re-check diff before merging.</span>
+            <button id="rebasePropBtn" class="px-2.5 py-1 rounded-md font-medium btn-primary">Re-check vs v${state.currentHeadVersion}</button>
+          </div>
+        ` : ''}
+
+        <div class="space-y-2">
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">AST Impact Breakdown (${prop.changes.length})</div>
+          ${prop.changes.map(c => {
+            const cls = c.criticality === 'BREAKING' ? 'badge-breaking' : c.criticality === 'DANGEROUS' ? 'badge-dangerous' : 'badge-safe';
+            return `
+              <div class="rounded-lg surface-subtle p-2.5 flex flex-wrap items-start justify-between gap-2 text-xs">
+                <div>
+                  <div class="font-mono font-semibold">${c.path}</div>
+                  <div class="text-[var(--muted-foreground)]">${c.message}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-full font-mono ${cls}">${c.criticality}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+          <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Review Trail</div>
+          ${prop.reviews.length === 0 ? '<div class="text-xs text-[var(--muted-foreground)]">No review comments yet.</div>' : prop.reviews.map(r => `
+            <div class="rounded-lg surface-subtle p-2.5 text-xs space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold">${r.reviewer} <span class="font-normal text-[var(--muted-foreground)]">(${r.role})</span></span>
+                <span class="font-mono text-[var(--muted-foreground)]">${r.decision} · ${r.at}</span>
+              </div>
+              <div class="text-[var(--foreground)]">${r.body}</div>
+            </div>
+          `).join('')}
+        </div>
+
+        ${prop.status === 'OPEN' ? `
+          <div class="pt-3 border-t border-[var(--border)] space-y-2.5">
+            <textarea id="reviewNoteInput" rows="2" placeholder="Add review comment or mandatory breaking-change justification..." class="w-full p-2.5 rounded-lg surface-card text-xs focus:outline-none"></textarea>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="commentPropBtn" class="px-3 py-1.5 rounded-md text-xs btn-secondary">Post Comment</button>
+              <button id="approvePropBtn" ${isStale ? 'disabled' : ''} class="px-3 py-1.5 rounded-md text-xs font-medium btn-primary ${isStale ? 'opacity-50 cursor-not-allowed' : ''}">Approve &amp; Publish v${state.currentHeadVersion + 1}</button>
+            </div>
+          </div>
+        ` : `<div class="text-xs text-[var(--success)] font-medium">Merged as immutable version v${prop.mergedVersion || state.currentHeadVersion}.</div>`}
+      `;
+
+      const rebaseBtn = document.getElementById('rebasePropBtn');
+      if (rebaseBtn) {
+        rebaseBtn.onclick = () => {
+          prop.baseVersion = state.currentHeadVersion;
+          showToast(`Re-checked Proposal #${prop.id} against head v${state.currentHeadVersion}. Ready for approval.`);
+          renderProposals();
+        };
+      }
+      const commentBtn = document.getElementById('commentPropBtn');
+      if (commentBtn) {
+        commentBtn.onclick = () => {
+          const text = document.getElementById('reviewNoteInput').value.trim();
+          if (!text) return showToast('Enter a comment first.');
+          prop.reviews.push({ reviewer: 'Ruth', role: 'ADMIN', decision: 'COMMENTED', body: text, at: 'Just now' });
+          renderProposals();
+        };
+      }
+      const approveBtn = document.getElementById('approvePropBtn');
+      if (approveBtn && !isStale) {
+        approveBtn.onclick = () => {
+          const note = document.getElementById('reviewNoteInput').value.trim() || 'Reviewed impact with mobile team; approved override.';
+          const nextVer = state.currentHeadVersion + 1;
+          prop.status = 'MERGED';
+          prop.mergedVersion = nextVer;
+          prop.reviews.push({ reviewer: 'Ruth', role: 'ADMIN', decision: 'APPROVED', body: note, at: 'Just now' });
+          state.currentHeadVersion = nextVer;
+          state.headSdl = prop.sdl;
+          state.draftSdl = prop.sdl;
+          state.versions.unshift({
+            number: nextVer,
+            hash: fakeHash(prop.sdl),
+            author: `Ruth (Proposal #${prop.id})`,
+            via: 'USER',
+            message: prop.title,
+            createdAt: 'Just now',
+            counts: {
+              breaking: prop.changes.filter(c => c.criticality === 'BREAKING').length,
+              dangerous: prop.changes.filter(c => c.criticality === 'DANGEROUS').length,
+              safe: prop.changes.filter(c => c.criticality === 'SAFE').length
+            },
+            sdl: prop.sdl
+          });
+          showToast(`Approved Proposal #${prop.id} and published v${nextVer}!`);
+          renderAll();
+        };
+      }
+    }
+
+    // ---------- RENDER: VERSIONS ----------
+    function renderVersions() {
+      const timeline = document.getElementById('versionTimeline');
+      const baseSel = document.getElementById('compareBase');
+      const targetSel = document.getElementById('compareTarget');
+
+      const opts = state.versions.map(v => `<option value="${v.number}">v${v.number}${v.number === state.currentHeadVersion ? ' (live)' : ''}</option>`).join('');
+      const prevBase = baseSel.value || String(state.versions[Math.min(1, state.versions.length - 1)].number);
+      const prevTarget = targetSel.value || String(state.versions[0].number);
+      baseSel.innerHTML = opts;
+      targetSel.innerHTML = opts;
+      baseSel.value = prevBase;
+      targetSel.value = prevTarget;
+
+      timeline.innerHTML = state.versions.map(v => `
+        <div class="rounded-xl surface-card p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-mono font-semibold">v${v.number} ${v.number === state.currentHeadVersion ? '<span class="ml-1 px-1.5 py-0.5 rounded badge-safe">LIVE</span>' : ''}</span>
+            <span class="text-[var(--muted-foreground)]">${v.createdAt}</span>
+          </div>
+          <div class="text-xs font-medium">${v.message}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+            <span>${v.author}</span>
+            <span class="font-mono">sha:${v.hash.slice(0, 8)}</span>
+          </div>
+        </div>
+      `).join('');
+
+      const vBase = state.versions.find(v => v.number === Number(baseSel.value)) || state.versions[state.versions.length - 1];
+      const vTarget = state.versions.find(v => v.number === Number(targetSel.value)) || state.versions[0];
+
+      document.getElementById('versionDiffHeader').innerHTML = `
+        <span class="font-mono font-semibold">Diff: v${vBase.number} → v${vTarget.number}</span>
+        <span class="text-[var(--muted-foreground)] font-mono">${vBase.hash.slice(0, 8)} .. ${vTarget.hash.slice(0, 8)}</span>
+      `;
+
+      const oldLines = vBase.sdl.split('\n');
+      const newLines = vTarget.sdl.split('\n');
+      const oldSet = new Set(oldLines);
+      const newSet = new Set(newLines);
+      const rendered = [];
+      oldLines.forEach(l => {
+        if (!newSet.has(l)) rendered.push(`<div class="px-2 py-0.5 diff-del">- ${escapeHtml(l)}</div>`);
+      });
+      newLines.forEach(l => {
+        if (!oldSet.has(l)) {
+          rendered.push(`<div class="px-2 py-0.5 diff-add">+ ${escapeHtml(l)}</div>`);
+        } else {
+          rendered.push(`<div class="px-2 py-0.5 text-[var(--muted-foreground)]">  ${escapeHtml(l)}</div>`);
+        }
+      });
+      document.getElementById('versionDiffBody').innerHTML = rendered.join('');
+    }
+
+    // ---------- RENDER: DOCS EXPLORER ----------
+    function renderDocs() {
+      const ast = parseSimpleSchema(state.headSdl);
+      const q = (document.getElementById('docsSearch').value || '').toLowerCase();
+      const types = Object.values(ast).filter(t => t.name.toLowerCase().includes(q) || Object.keys(t.members).some(m => m.toLowerCase().includes(q)));
+
+      const listEl = document.getElementById('docsTypeList');
+      listEl.innerHTML = `<div class="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Schema Types (v${state.currentHeadVersion})</div>` +
+        types.map(t => `
+          <button data-doc-type="${t.name}" class="w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between ${state.selectedDocType === t.name ? 'nav-item active' : 'nav-item'}">
+            <span class="font-mono">${t.name}</span>
+            <span class="text-xs uppercase text-[var(--muted-foreground)]">${t.kind}</span>
+          </button>
+        `).join('');
+
+      listEl.querySelectorAll('[data-doc-type]').forEach(btn => {
+        btn.onclick = () => { state.selectedDocType = btn.dataset.docType; renderDocs(); };
+      });
+
+      const active = ast[state.selectedDocType] || types[0];
+      const detailEl = document.getElementById('docsTypeDetail');
+      if (!active) {
+        detailEl.innerHTML = `<div class="text-xs text-[var(--muted-foreground)]">No matching types.</div>`;
+        return;
+      }
+
+      detailEl.innerHTML = `
+        <div class="flex items-center justify-between pb-2.5 border-b border-[var(--border)]">
+          <div>
+            <span class="px-2 py-0.5 rounded text-xs font-mono badge-primary uppercase">${active.kind}</span>
+            <h2 class="text-base font-mono font-semibold mt-1">${active.name}</h2>
+          </div>
+          <span class="text-xs text-[var(--muted-foreground)] font-mono">${Object.keys(active.members).length} members</span>
+        </div>
+        <div class="space-y-2">
+          ${Object.entries(active.members).map(([mName, m]) => `
+            <div class="rounded-lg surface-subtle p-2.5 text-xs space-y-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 font-mono">
+                <span class="font-semibold text-[var(--foreground)]">${mName}<span class="font-normal text-[var(--muted-foreground)]">${m.args || ''}</span></span>
+                ${m.type ? `<span class="text-[var(--link)]">${m.type}</span>` : '<span class="badge-neutral px-1.5 py-0.5 rounded">ENUM</span>'}
+              </div>
+              ${m.directives && m.directives.includes('@deprecated') ? `<div class="inline-block px-2 py-0.5 rounded badge-dangerous font-mono">${escapeHtml(m.directives)}</div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      const out = document.getElementById('mockQueryOutput');
+      if (!out.textContent) {
+        out.textContent = JSON.stringify({
+          data: { payment: { id: 'pay_91x8a', amountCents: 45000, currency: 'NGN', status: 'SETTLED', customer: { email: 'ada@acme.dev' } } }
+        }, null, 2);
+      }
+    }
+
+    // ---------- RENDER: WEBHOOKS ----------
+    function renderWebhooks() {
+      document.getElementById('webhookEndpointsGrid').innerHTML = state.webhooks.map(w => `
+        <div class="rounded-xl surface-card p-3.5 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold truncate">${w.name}</span>
+            <span class="px-2 py-0.5 rounded-full font-mono ${w.active ? 'badge-safe' : 'badge-breaking'}">${w.active ? 'ACTIVE' : 'CIRCUIT OPEN'}</span>
+          </div>
+          <div class="font-mono text-[var(--muted-foreground)] truncate">${w.url}</div>
+          <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+            <span>Events: ${w.events.length}</span>
+            <span class="font-mono">Failures: ${w.failures}/10</span>
+          </div>
+        </div>
+      `).join('');
+
+      const listEl = document.getElementById('webhookDeliveriesList');
+      listEl.innerHTML = state.deliveries.map(d => {
+        const cls = d.status === 'SUCCEEDED' ? 'badge-safe' : d.status === 'RETRYING' ? 'badge-dangerous' : 'badge-breaking';
+        const active = d.id === state.selectedDeliveryId;
+        return `
+          <button data-select-del="${d.id}" class="w-full text-left px-4 py-3 flex items-center justify-between gap-3 text-xs hover:bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] ${active ? 'bg-[color-mix(in_srgb,var(--primary)_8%,transparent)]' : ''}">
+            <div class="min-w-0">
+              <div class="font-mono font-semibold truncate">${d.event}</div>
+              <div class="text-[var(--muted-foreground)] truncate">${d.endpointName} · ${d.attempts.length} attempt(s)</div>
+            </div>
+            <div class="text-right shrink-0 space-y-1">
+              <span class="inline-block px-2 py-0.5 rounded-full font-mono ${cls}">${d.status}</span>
+              <div class="text-[var(--muted-foreground)]">${d.createdAt}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-select-del]').forEach(btn => {
+        btn.onclick = () => { state.selectedDeliveryId = btn.dataset.selectDel; renderWebhooks(); };
+      });
+
+      const del = state.deliveries.find(d => d.id === state.selectedDeliveryId) || state.deliveries[0];
+      const detEl = document.getElementById('webhookDeliveryDetail');
+      if (!del) return;
+
+      detEl.innerHTML = `
+        <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+          <div>
+            <div class="font-mono text-xs text-[var(--muted-foreground)]">${del.id}</div>
+            <div class="text-sm font-semibold">${del.event}</div>
+          </div>
+          <button id="replayDeliveryBtn" class="px-2.5 py-1.5 rounded-md text-xs font-medium btn-primary">Replay Delivery</button>
+        </div>
+        <div class="text-xs space-y-1">
+          <div class="font-semibold text-[var(--muted-foreground)]">Signed Headers</div>
+          <div class="code-area p-2 rounded-lg text-xs overflow-x-auto">X-SchemaHub-Delivery: ${del.id}
+X-SchemaHub-Signature-256: t=1765272800,v1=a7f91c4e88...</div>
+        </div>
+        <div class="text-xs space-y-1.5">
+          <div class="font-semibold text-[var(--muted-foreground)]">Attempt History</div>
+          ${del.attempts.map(a => `
+            <div class="rounded-lg surface-subtle p-2.5 space-y-1">
+              <div class="flex items-center justify-between font-mono">
+                <span>Attempt #${a.number}</span>
+                <span class="${a.status && a.status < 300 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${a.status ? 'HTTP ' + a.status : a.error} · ${a.durationMs}ms</span>
+              </div>
+              <div class="font-mono text-[var(--muted-foreground)] break-all">${escapeHtml(a.body)}</div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="text-xs space-y-1">
+          <div class="font-semibold text-[var(--muted-foreground)]">Payload</div>
+          <pre class="code-area p-2 rounded-lg text-xs overflow-x-auto m-0">${escapeHtml(JSON.stringify(del.payload, null, 2))}</pre>
+        </div>
+      `;
+
+      document.getElementById('replayDeliveryBtn').onclick = () => {
+        if (del.status === 'SSRF_BLOCKED') {
+          showToast('Replay blocked: target IP resolves to private metadata range 169.254.169.254.');
+          return;
+        }
+        del.attempts.push({ number: del.attempts.length + 1, status: 200, durationMs: 96, error: null, body: '{"replayed":true,"ok":true}' });
+        del.status = 'SUCCEEDED';
+        showToast(`Replayed ${del.id} — HTTP 200 OK in 96ms.`);
+        renderWebhooks();
+      };
+    }
+
+    // ---------- RENDER: SETTINGS ----------
+    function renderSettings() {
+      const items = [
+        { key: 'requireApprovalForBreaking', label: 'Block direct publish on BREAKING changes', desc: 'Forces a Change Proposal & ADMIN approval before updating live head.' },
+        { key: 'requireApprovalForDangerous', label: 'Block direct publish on DANGEROUS changes', desc: 'Gates enum additions and default-value changes behind review.' },
+        { key: 'requireDeprecationReason', label: 'Lint: Require @deprecated reason', desc: 'Flags any @deprecated directive missing an explanatory reason string.' },
+        { key: 'requireDescriptions', label: 'Lint: Require GraphQL type docstrings', desc: 'Warns when public object types omit """...""" descriptions.' }
+      ];
+
+      document.getElementById('policyToggles').innerHTML = items.map(it => {
+        const on = state.policy[it.key];
+        return `
+          <div class="flex items-start justify-between gap-3 p-3 rounded-lg surface-subtle">
+            <div class="text-xs">
+              <div class="font-semibold">${it.label}</div>
+              <div class="text-[var(--muted-foreground)] mt-0.5">${it.desc}</div>
+            </div>
+            <button data-toggle-policy="${it.key}" class="w-10 h-5 rounded-full p-0.5 shrink-0 toggle-track ${on ? 'on' : ''}" aria-label="Toggle ${it.label}">
+              <span class="block w-4 h-4 rounded-full bg-[var(--background)] transition-transform ${on ? 'translate-x-5' : 'translate-x-0'}"></span>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('[data-toggle-policy]').forEach(btn => {
+        btn.onclick = () => {
+          const k = btn.dataset.togglePolicy;
+          state.policy[k] = !state.policy[k];
+          showToast(`Updated policy: ${k} = ${state.policy[k]}`);
+          renderAll();
+        };
+      });
+
+      document.getElementById('apiKeysList').innerHTML = state.apiKeys.map(k => `
+        <div class="rounded-lg surface-subtle p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <div class="font-semibold ${k.revoked ? 'line-through text-[var(--muted-foreground)]' : ''}">${k.name}</div>
+            <div class="font-mono text-[var(--muted-foreground)]">${k.prefix}•••••••• · ${k.scopes.join(', ')}</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-[var(--muted-foreground)]">${k.revoked ? 'Revoked' : 'Used ' + k.lastUsed}</span>
+            ${!k.revoked ? `<button data-revoke-key="${k.id}" class="px-2 py-1 rounded btn-danger text-xs">Revoke</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('[data-revoke-key]').forEach(btn => {
+        btn.onclick = () => {
+          const key = state.apiKeys.find(x => x.id === btn.dataset.revokeKey);
+          if (key) key.revoked = true;
+          showToast(`Revoked API key ${key.prefix}••••`);
+          renderSettings();
+        };
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderAll() {
+      const openCount = state.proposals.filter(p => p.status === 'OPEN').length;
+      document.getElementById('navProposalCount').textContent = String(openCount);
+      document.getElementById('navVersionCount').textContent = `v${state.currentHeadVersion}`;
+      document.getElementById('topVersionBadge').textContent = `v${state.currentHeadVersion} · live`;
+      document.getElementById('sidebarBreakingPolicy').textContent = state.policy.requireApprovalForBreaking ? 'Require Admin' : 'Warn Only';
+
+      if (state.view === 'editor') renderEditor();
+      if (state.view === 'proposals') renderProposals();
+      if (state.view === 'versions') renderVersions();
+      if (state.view === 'docs') renderDocs();
+      if (state.view === 'webhooks') renderWebhooks();
+      if (state.view === 'settings') renderSettings();
+    }
+
+    // ---------- EVENTS ----------
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+
+    // Clone nav into mobile drawer
+    const mobileNavSlot = document.getElementById('mobileNavSlot');
+    mobileNavSlot.innerHTML = document.getElementById('navList').innerHTML;
+    mobileNavSlot.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+    document.getElementById('mobileMenuBtn').onclick = () => document.getElementById('mobileDrawer').classList.remove('hidden');
+    document.getElementById('closeDrawerBtn').onclick = () => document.getElementById('mobileDrawer').classList.add('hidden');
+    document.getElementById('mobileBackdrop').onclick = () => document.getElementById('mobileDrawer').classList.add('hidden');
+
+    // Editor typing & presets
+    document.getElementById('sdlTextarea').addEventListener('input', e => {
+      state.draftSdl = e.target.value;
+      renderEditor();
+    });
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.onclick = () => {
+        const key = btn.dataset.preset;
+        state.draftSdl = key === 'current' ? state.headSdl : PRESETS[key];
+        renderEditor();
+      };
+    });
+
+    // Proposal filters
+    document.querySelectorAll('.prop-filter-btn').forEach(btn => {
+      btn.onclick = () => {
+        state.proposalFilter = btn.dataset.propFilter;
+        document.querySelectorAll('.prop-filter-btn').forEach(b => {
+          b.className = 'prop-filter-btn px-2.5 py-1.5 rounded-md ' + (b === btn ? 'badge-primary font-medium' : 'btn-secondary');
+        });
+        renderProposals();
+      };
+    });
+
+    // Version compare selects
+    document.getElementById('compareBase').onchange = renderVersions;
+    document.getElementById('compareTarget').onchange = renderVersions;
+
+    // Docs search & mock runner
+    document.getElementById('docsSearch').oninput = renderDocs;
+    document.getElementById('runMockQueryBtn').onclick = () => {
+      const ms = 12 + Math.floor(Math.random() * 24);
+      document.getElementById('mockLatency').textContent = `200 OK · ${ms}ms`;
+      document.getElementById('mockQueryOutput').textContent = JSON.stringify({
+        data: {
+          payment: {
+            id: 'pay_91x8a',
+            amountCents: 45000,
+            currency: 'NGN',
+            status: 'SETTLED',
+            customer: { email: 'ada@acme.dev' }
+          }
+        },
+        extensions: { schemaVersion: `v${state.currentHeadVersion}`, mode: 'mock-sandbox' }
+      }, null, 2);
+      showToast(`Executed query against v${state.currentHeadVersion} mock sandbox (${ms}ms).`);
+    };
+
+    // Webhooks simulator triggers
+    function triggerFlakyWebhook() {
+      const id = 'del_' + (9043 + state.deliveries.length);
+      state.deliveries.unshift({
+        id,
+        endpointName: 'Staging Gateway Reload',
+        event: 'schema.published',
+        status: 'RETRYING',
+        createdAt: 'Just now',
+        payload: { event: 'schema.published', project: 'payments-graph', version: state.currentHeadVersion },
+        attempts: [
+          { number: 1, status: 500, durationMs: 284, error: 'HTTP_ERROR', body: 'Internal Server Error (simulated chaos)' }
+        ]
+      });
+      state.selectedDeliveryId = id;
+      showToast(`Simulated 500 failure on ${id} — queued for BullMQ backoff retry.`);
+      switchView('webhooks');
+    }
+
+    function triggerSsrfDemo() {
+      const id = 'del_' + (9043 + state.deliveries.length);
+      state.deliveries.unshift({
+        id,
+        endpointName: 'http://169.254.169.254/latest/meta-data',
+        event: 'schema.published',
+        status: 'SSRF_BLOCKED',
+        createdAt: 'Just now',
+        payload: { event: 'schema.published', project: 'payments-graph', version: state.currentHeadVersion },
+        attempts: [
+          { number: 1, status: null, durationMs: 2, error: 'SSRF_BLOCKED', body: 'Blocked private/link-local IPv4 range 169.254.0.0/16 prior to socket connect.' }
+        ]
+      });
+      state.selectedDeliveryId = id;
+      showToast('SSRF Defense blocked dispatch to cloud metadata IP 169.254.169.254.');
+      switchView('webhooks');
+    }
+
+    document.getElementById('btnSimFlaky').onclick = triggerFlakyWebhook;
+    document.getElementById('btnSimSsrf').onclick = triggerSsrfDemo;
+
+    // Chaos dropdown
+    const simDropdown = document.getElementById('simDropdown');
+    document.getElementById('simMenuBtn').onclick = (e) => {
+      e.stopPropagation();
+      simDropdown.classList.toggle('hidden');
+    };
+    document.addEventListener('click', () => simDropdown.classList.add('hidden'));
+    simDropdown.querySelectorAll('[data-sim]').forEach(btn => {
+      btn.onclick = () => {
+        simDropdown.classList.add('hidden');
+        const mode = btn.dataset.sim;
+        if (mode === 'breaking') { state.draftSdl = PRESETS.breaking; switchView('editor'); showToast('Loaded breaking change preset into Editor.'); }
+        if (mode === 'safe') { state.draftSdl = PRESETS.safe; switchView('editor'); showToast('Loaded safe additive preset into Editor.'); }
+        if (mode === 'flaky-webhook') triggerFlakyWebhook();
+        if (mode === 'ssrf') triggerSsrfDemo();
+      };
+    });
+
+    // Generate CI Key
+    document.getElementById('createKeyBtn').onclick = () => {
+      const rand = Math.random().toString(36).slice(2, 6);
+      const raw = `sh_live_${rand}_${Math.random().toString(36).slice(2, 18)}`;
+      state.apiKeys.unshift({ id: 'key_' + Date.now(), name: 'New CI Pipeline Key', prefix: raw.slice(0, 12), scopes: ['schema:check', 'schema:read'], lastUsed: 'Never', revoked: false });
+      document.getElementById('newKeyValue').textContent = raw;
+      document.getElementById('newKeyBanner').classList.remove('hidden');
+      renderSettings();
+    };
+
+    // Init
+    renderAll();
+  </script>
+</body>
+</html>

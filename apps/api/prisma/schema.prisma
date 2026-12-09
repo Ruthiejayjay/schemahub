@@ -1,0 +1,371 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+
+  @@map("org_role")
+}
+
+enum SchemaFormat {
+  GRAPHQL_SDL
+  OPENAPI_3
+
+  @@map("schema_format")
+}
+
+enum ProposalStatus {
+  OPEN
+  APPROVED
+  MERGED
+  REJECTED
+  CLOSED
+
+  @@map("proposal_status")
+}
+
+enum ReviewDecision {
+  COMMENTED
+  APPROVED
+  CHANGES_REQUESTED
+  REJECTED
+
+  @@map("review_decision")
+}
+
+enum ChangeCriticality {
+  BREAKING
+  DANGEROUS
+  SAFE
+
+  @@map("change_criticality")
+}
+
+enum DeliveryStatus {
+  PENDING
+  RETRYING
+  SUCCEEDED
+  FAILED_PERMANENT
+
+  @@map("delivery_status")
+}
+
+// ============================================================================
+// 1. IDENTITY & MULTI-TENANCY
+// ============================================================================
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  name         String   @db.VarChar(120)
+  passwordHash String   @map("password_hash") @db.Text
+  tokenVersion Int      @default(1) @map("token_version")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  refreshTokens     RefreshToken[]
+  memberships       OrganizationMember[]
+  createdApiKeys    ApiKey[]             @relation("ApiKeyCreator")
+  publishedVersions SchemaVersion[]      @relation("VersionPublisherUser")
+  authoredProposals SchemaProposal[]     @relation("ProposalAuthor")
+  proposalReviews   ProposalReview[]     @relation("ProposalReviewer")
+  auditLogs         AuditLog[]           @relation("AuditActorUser")
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  familyId  String    @map("family_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz()
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz()
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(120)
+  slug      String   @unique @db.VarChar(80)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  members   OrganizationMember[]
+  projects  Project[]
+  auditLogs AuditLog[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  role           OrgRole
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId, organizationId])
+  @@map("organization_members")
+}
+
+// ============================================================================
+// 2. PROJECTS, API KEYS & SCHEMA REGISTRY
+// ============================================================================
+
+model Project {
+  id                  String       @id @default(uuid()) @db.Uuid
+  organizationId      String       @map("organization_id") @db.Uuid
+  name                String       @db.VarChar(120)
+  slug                String       @db.VarChar(80)
+  schemaFormat        SchemaFormat @default(GRAPHQL_SDL) @map("schema_format")
+  description         String?      @db.Text
+  targetEndpointUrl   String?      @map("target_endpoint_url") @db.VarChar(500)
+  currentVersionId    String?      @unique @map("current_version_id") @db.Uuid
+  latestVersionNumber Int          @default(0) @map("latest_version_number")
+  governancePolicy    Json         @default("{}") @map("governance_policy") @db.JsonB
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
+
+  organization      Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  currentVersion    SchemaVersion?    @relation("ProjectCurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  versions          SchemaVersion[]   @relation("ProjectVersions")
+  apiKeys           ApiKey[]
+  proposals         SchemaProposal[]
+  webhookEndpoints  WebhookEndpoint[]
+  webhookDeliveries WebhookDelivery[]
+  auditLogs         AuditLog[]
+
+  @@unique([organizationId, slug])
+  @@map("projects")
+}
+
+model ApiKey {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  createdById String?   @map("created_by_id") @db.Uuid
+  name        String    @db.VarChar(120)
+  keyPrefix   String    @map("key_prefix") @db.VarChar(16)
+  keyHash     String    @unique @map("key_hash") @db.VarChar(64)
+  scopes      Json      @db.JsonB
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz()
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz()
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz()
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  project           Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy         User?           @relation("ApiKeyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  publishedVersions SchemaVersion[] @relation("VersionPublisherApiKey")
+  auditLogs         AuditLog[]      @relation("AuditActorApiKey")
+
+  @@index([projectId, revokedAt])
+  @@map("api_keys")
+}
+
+model SchemaVersion {
+  id                   String   @id @default(uuid()) @db.Uuid
+  projectId            String   @map("project_id") @db.Uuid
+  versionNumber        Int      @map("version_number")
+  sdl                  String   @db.Text
+  sdlHash              String   @map("sdl_hash") @db.VarChar(64)
+  commitMessage        String?  @map("commit_message") @db.Text
+  gitSha               String?  @map("git_sha") @db.VarChar(40)
+  breakingCount        Int      @default(0) @map("breaking_count")
+  dangerousCount       Int      @default(0) @map("dangerous_count")
+  safeCount            Int      @default(0) @map("safe_count")
+  publishedByUserId    String?  @map("published_by_user_id") @db.Uuid
+  publishedByApiKeyId  String?  @map("published_by_api_key_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  project           Project          @relation("ProjectVersions", fields: [projectId], references: [id], onDelete: Cascade)
+  currentForProject Project?         @relation("ProjectCurrentVersion")
+  publishedByUser   User?            @relation("VersionPublisherUser", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+  publishedByApiKey ApiKey?          @relation("VersionPublisherApiKey", fields: [publishedByApiKeyId], references: [id], onDelete: SetNull)
+  changes           SchemaChange[]
+  baseForProposals  SchemaProposal[] @relation("ProposalBaseVersion")
+  mergedProposal    SchemaProposal?  @relation("ProposalMergedVersion")
+
+  @@unique([projectId, versionNumber])
+  @@index([projectId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("schema_versions")
+}
+
+// ============================================================================
+// 3. CHANGE PROPOSALS, REVIEWS & DIFF RECORDS
+// ============================================================================
+
+model SchemaProposal {
+  id               String         @id @default(uuid()) @db.Uuid
+  projectId        String         @map("project_id") @db.Uuid
+  proposalNumber   Int            @map("proposal_number")
+  title            String         @db.VarChar(200)
+  description      String?        @db.Text
+  status           ProposalStatus @default(OPEN)
+  baseVersionId    String?        @map("base_version_id") @db.Uuid
+  mergedVersionId  String?        @unique @map("merged_version_id") @db.Uuid
+  candidateSdl     String         @map("candidate_sdl") @db.Text
+  candidateSdlHash String         @map("candidate_sdl_hash") @db.VarChar(64)
+  breakingCount    Int            @default(0) @map("breaking_count")
+  dangerousCount   Int            @default(0) @map("dangerous_count")
+  safeCount        Int            @default(0) @map("safe_count")
+  lintDiagnostics  Json           @default("[]") @map("lint_diagnostics") @db.JsonB
+  authorId         String?        @map("author_id") @db.Uuid
+  mergedAt         DateTime?      @map("merged_at") @db.Timestamptz()
+  closedAt         DateTime?      @map("closed_at") @db.Timestamptz()
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project       Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  baseVersion   SchemaVersion?   @relation("ProposalBaseVersion", fields: [baseVersionId], references: [id], onDelete: Restrict)
+  mergedVersion SchemaVersion?   @relation("ProposalMergedVersion", fields: [mergedVersionId], references: [id], onDelete: SetNull)
+  author        User?            @relation("ProposalAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  reviews       ProposalReview[]
+  changes       SchemaChange[]
+
+  @@unique([projectId, proposalNumber])
+  @@index([projectId, status, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("schema_proposals")
+}
+
+model ProposalReview {
+  id         String         @id @default(uuid()) @db.Uuid
+  proposalId String         @map("proposal_id") @db.Uuid
+  reviewerId String?        @map("reviewer_id") @db.Uuid
+  decision   ReviewDecision
+  body       String?        @db.Text
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+
+  proposal SchemaProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  reviewer User?          @relation("ProposalReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([proposalId, createdAt(sort: Asc)])
+  @@map("proposal_reviews")
+}
+
+// Exclusive-arc CHECK constraint added via SQL migration:
+// CHECK ((schema_version_id IS NOT NULL AND proposal_id IS NULL) OR (schema_version_id IS NULL AND proposal_id IS NOT NULL))
+model SchemaChange {
+  id              String            @id @default(uuid()) @db.Uuid
+  schemaVersionId String?           @map("schema_version_id") @db.Uuid
+  proposalId      String?           @map("proposal_id") @db.Uuid
+  criticality     ChangeCriticality
+  code            String            @db.VarChar(64)
+  path            String            @db.VarChar(255)
+  message         String            @db.Text
+  meta            Json              @default("{}") @db.JsonB
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+
+  schemaVersion SchemaVersion?  @relation(fields: [schemaVersionId], references: [id], onDelete: Cascade)
+  proposal      SchemaProposal? @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([schemaVersionId, criticality])
+  @@index([proposalId, criticality])
+  @@map("schema_changes")
+}
+
+// ============================================================================
+// 4. WEBHOOKS & AUDIT TRAIL
+// ============================================================================
+
+model WebhookEndpoint {
+  id                     String   @id @default(uuid()) @db.Uuid
+  projectId              String   @map("project_id") @db.Uuid
+  name                   String   @db.VarChar(120)
+  url                    String   @db.Text
+  signingSecretEncrypted String   @map("signing_secret_encrypted") @db.Text
+  subscribedEvents       Json     @map("subscribed_events") @db.JsonB
+  isActive               Boolean  @default(true) @map("is_active")
+  consecutiveFailures    Int      @default(0) @map("consecutive_failures")
+  disabledReason         String?  @map("disabled_reason") @db.VarChar(64)
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project    Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@index([projectId, isActive])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id                String         @id @default(uuid()) @db.Uuid
+  webhookEndpointId String         @map("webhook_endpoint_id") @db.Uuid
+  projectId         String         @map("project_id") @db.Uuid
+  eventType         String         @map("event_type") @db.VarChar(64)
+  payload           Json           @db.JsonB
+  status            DeliveryStatus @default(PENDING)
+  attemptCount      Int            @default(0) @map("attempt_count")
+  nextRetryAt       DateTime?      @map("next_retry_at") @db.Timestamptz()
+  completedAt       DateTime?      @map("completed_at") @db.Timestamptz()
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+
+  endpoint WebhookEndpoint          @relation(fields: [webhookEndpointId], references: [id], onDelete: Cascade)
+  project  Project                  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  attempts WebhookDeliveryAttempt[]
+
+  @@index([projectId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([webhookEndpointId, status])
+  @@map("webhook_deliveries")
+}
+
+model WebhookDeliveryAttempt {
+  id                  String   @id @default(uuid()) @db.Uuid
+  deliveryId          String   @map("delivery_id") @db.Uuid
+  attemptNumber       Int      @map("attempt_number")
+  httpStatus          Int?     @map("http_status")
+  durationMs          Int      @map("duration_ms")
+  responseBodyPreview String?  @map("response_body_preview") @db.Text
+  errorCode           String?  @map("error_code") @db.VarChar(64)
+  errorMessage        String?  @map("error_message") @db.Text
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  delivery WebhookDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@unique([deliveryId, attemptNumber])
+  @@map("webhook_delivery_attempts")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  projectId      String?  @map("project_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  actorApiKeyId  String?  @map("actor_api_key_id") @db.Uuid
+  action         String   @db.VarChar(80)
+  resourceType   String   @map("resource_type") @db.VarChar(64)
+  resourceId     String   @map("resource_id") @db.Uuid
+  metadata       Json     @default("{}") @db.JsonB
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  project      Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  actorUser    User?        @relation("AuditActorUser", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorApiKey  ApiKey?      @relation("AuditActorApiKey", fields: [actorApiKeyId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([projectId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("audit_logs")
+}
