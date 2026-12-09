@@ -4,7 +4,7 @@ import {
   parse,
   printSchema,
   validateSchema,
-} from 'graphql';
+} from "graphql";
 import type {
   CanonicalResult,
   DocTree,
@@ -13,14 +13,17 @@ import type {
   SchemaAdapter,
   SchemaChangeRecord,
   ValidationResult,
-} from '../../types';
+} from "../../types";
+import { diffGraphQLSchemas } from "./diff";
+import { introspectGraphQLSchema } from "./introspect";
+import { lintGraphQLSchema } from "./linter";
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 /**
@@ -28,7 +31,7 @@ async function sha256Hex(input: string): Promise<string> {
  * Uses Web Crypto SHA-256 so it works identically in Node.js (NestJS) and browsers (Next.js).
  */
 export class GraphQLSchemaAdapter implements SchemaAdapter {
-  readonly format = 'GRAPHQL_SDL' as const;
+  readonly format = "GRAPHQL_SDL" as const;
 
   validate(rawContent: string): ValidationResult {
     try {
@@ -55,7 +58,7 @@ export class GraphQLSchemaAdapter implements SchemaAdapter {
         valid: false,
         errors: [
           {
-            message: gqlErr.message ?? 'Invalid GraphQL SDL',
+            message: gqlErr.message ?? "Invalid GraphQL SDL",
             line: gqlErr.locations?.[0]?.line,
             column: gqlErr.locations?.[0]?.column,
           },
@@ -73,18 +76,15 @@ export class GraphQLSchemaAdapter implements SchemaAdapter {
     return { canonicalContent, sha256 };
   }
 
-  lint(_rawContent: string, _config?: LintConfig): LintDiagnostic[] {
-    // Full 6-rule AST linter will be implemented in Milestone 1 (Days 1-2).
-    return [];
+  lint(rawContent: string, config?: LintConfig): LintDiagnostic[] {
+    return lintGraphQLSchema(rawContent, config);
   }
 
-  diff(_oldContent: string | null, _newContent: string): SchemaChangeRecord[] {
-    // Full 18-rule covariance/contravariance AST diff engine will be implemented in Milestone 1.
-    return [];
+  diff(oldContent: string | null, newContent: string): SchemaChangeRecord[] {
+    return diffGraphQLSchemas(oldContent, newContent);
   }
 
-  introspect(_rawContent: string): DocTree {
-    // Full GraphQL doc-tree extractor will be implemented in Milestone 1.
-    return { format: this.format, types: [] };
+  introspect(rawContent: string): DocTree {
+    return introspectGraphQLSchema(rawContent);
   }
 }
