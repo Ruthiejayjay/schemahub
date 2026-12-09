@@ -1,3 +1,4 @@
+import { ApolloServerPluginLandingPageLocalDefault } from '@apollo/server/plugin/landingPage/default';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -7,6 +8,10 @@ import { join } from 'node:path';
 import { SystemResolver } from './graphql/system.resolver';
 import { HealthController } from './health/health.controller';
 import { PrismaModule } from './prisma/prisma.module';
+
+const enableSandbox =
+  process.env.NODE_ENV !== 'production' ||
+  process.env.ENABLE_GRAPHQL_SANDBOX === 'true';
 
 @Module({
   imports: [
@@ -30,6 +35,11 @@ import { PrismaModule } from './prisma/prisma.module';
           ? true
           : join(process.cwd(), 'src/schema.gql'),
       sortSchema: true,
+      playground: false,
+      introspection: enableSandbox,
+      plugins: enableSandbox
+        ? [ApolloServerPluginLandingPageLocalDefault()]
+        : [],
       subscriptions: {
         'graphql-ws': true,
       },

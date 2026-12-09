@@ -39,9 +39,10 @@ RUN rm -rf /prod/api/dist /prod/api/prisma && \
     cp -r /app/apps/api/dist /prod/api/dist && \
     cp -r /app/apps/api/prisma /prod/api/prisma && \
     PRISMA_SRC=$(find /app/node_modules/.pnpm -maxdepth 3 -type d -name ".prisma" | head -n 1) && \
+    rm -rf /prod/api/node_modules/.prisma && \
     cp -r "$PRISMA_SRC" /prod/api/node_modules/.prisma && \
     for dir in /prod/api/node_modules/.pnpm/@prisma+client*/node_modules; do \
-      cp -r "$PRISMA_SRC" "$dir/.prisma"; \
+      rm -rf "$dir/.prisma" && cp -r "$PRISMA_SRC" "$dir/.prisma"; \
     done
 
 # ---------------------------------------------------------

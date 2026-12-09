@@ -8,8 +8,21 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   app.use(cookieParser());
+  const enableSandbox =
+    process.env.NODE_ENV !== 'production' ||
+    process.env.ENABLE_GRAPHQL_SANDBOX === 'true';
+  const allowedOrigins = [
+    ...(process.env.CORS_ORIGIN ?? 'http://localhost:3000').split(','),
+    ...(enableSandbox
+      ? [
+          'https://studio.apollographql.com',
+          'https://sandbox.embed.apollographql.com',
+        ]
+      : []),
+  ];
+
   app.enableCors({
-    origin: process.env.CORS_ORIGIN ?? 'http://localhost:3000',
+    origin: allowedOrigins,
     credentials: true,
   });
 
