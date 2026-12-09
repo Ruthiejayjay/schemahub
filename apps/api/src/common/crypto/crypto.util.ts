@@ -1,13 +1,13 @@
-import * as argon2 from "argon2";
+import * as argon2 from 'argon2';
 import {
   createCipheriv,
   createDecipheriv,
   createHash,
   randomBytes,
   timingSafeEqual,
-} from "node:crypto";
+} from 'node:crypto';
 
-const API_KEY_PREFIX = "sh_live_";
+const API_KEY_PREFIX = 'sh_live_';
 const API_KEY_DISPLAY_PREFIX_LENGTH = 12;
 
 export async function hashPassword(plain: string): Promise<string> {
@@ -31,11 +31,11 @@ export async function verifyPassword(
 }
 
 export function sha256Hex(value: string): string {
-  return createHash("sha256").update(value, "utf8").digest("hex");
+  return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
 export function generateSecureToken(byteLength = 32): string {
-  return randomBytes(byteLength).toString("hex");
+  return randomBytes(byteLength).toString('hex');
 }
 
 export interface GeneratedApiKey {
@@ -45,7 +45,7 @@ export interface GeneratedApiKey {
 }
 
 export function generateApiKey(): GeneratedApiKey {
-  const secretPart = randomBytes(24).toString("hex");
+  const secretPart = randomBytes(24).toString('hex');
   const plainTextKey = `${API_KEY_PREFIX}${secretPart}`;
   return {
     plainTextKey,

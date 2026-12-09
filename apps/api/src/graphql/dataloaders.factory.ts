@@ -73,7 +73,8 @@ export class DataLoaderFactory {
 
       memberRoleByOrgAndUser: new DataLoader<string, OrgRole | null>(
         async (keys) => {
-          const pairs = keys.map((key) => {
+          const uniqueKeys = [...new Set(keys)];
+          const pairs = uniqueKeys.map((key) => {
             const [organizationId, userId] = key.split(':');
             return { organizationId, userId };
           });

@@ -20,7 +20,7 @@ export class HealthController {
     }
 
     const redisOk = await this.redis.ping();
-    const redisStatus: 'up' | 'down' = redisOk ? 'up' : 'down'; 
+    const redisStatus: "up" | "down" = redisOk ? "up" : "down";
 
     return {
       status: dbStatus === "up" && redisStatus === "up" ? "ok" : "degraded",

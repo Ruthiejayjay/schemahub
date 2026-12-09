@@ -51,7 +51,10 @@ export function registerGraphQLEnums(): void {
   });
 }
 
-function parseJsonLiteral(ast: ValueNode): unknown {
+function parseJsonLiteral(
+  ast: ValueNode,
+  variables?: Record<string, unknown> | null,
+): unknown {
   switch (ast.kind) {
     case Kind.STRING:
     case Kind.BOOLEAN:
@@ -63,12 +66,14 @@ function parseJsonLiteral(ast: ValueNode): unknown {
     case Kind.OBJECT: {
       const obj: Record<string, unknown> = {};
       for (const field of ast.fields) {
-        obj[field.name.value] = parseJsonLiteral(field.value);
+        obj[field.name.value] = parseJsonLiteral(field.value, variables);
       }
       return obj;
     }
     case Kind.LIST:
-      return ast.values.map(parseJsonLiteral);
+      return ast.values.map((v) => parseJsonLiteral(v, variables));
+    case Kind.VARIABLE:
+      return variables ? variables[ast.name.value] : undefined;
     case Kind.NULL:
       return null;
     default:
@@ -81,5 +86,6 @@ export const GraphQLJSONObject = new GraphQLScalarType({
   description: 'Arbitrary JSON object value',
   serialize: (value: unknown) => value,
   parseValue: (value: unknown) => value,
-  parseLiteral: (ast: ValueNode) => parseJsonLiteral(ast),
+  parseLiteral: (ast: ValueNode, variables) =>
+    parseJsonLiteral(ast, variables),
 });

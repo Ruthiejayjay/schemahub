@@ -3,7 +3,7 @@ import { ApolloDriver, ApolloDriverConfig } from "@nestjs/apollo";
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { GraphQLModule } from "@nestjs/graphql";
-import { Request, Response } from "express";
+import type { Request, Response } from "express";
 import { LoggerModule } from "nestjs-pino";
 import { join } from "node:path";
 import type { AuthUser } from "./common/auth/auth.types";
