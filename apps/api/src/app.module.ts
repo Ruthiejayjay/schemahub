@@ -21,6 +21,7 @@ import { formatGraphQLError } from "./graphql/format-error";
 import { GraphqlSupportModule } from "./graphql/graphql-support.module";
 import { SystemResolver } from "./graphql/system.resolver";
 import { HealthController } from "./health/health.controller";
+import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { AuthService } from "./modules/auth/auth.service";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -50,6 +51,7 @@ const enableSandbox =
     RedisModule,
     GraphqlSupportModule,
     AuthModule,
+    AuditModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [GraphqlSupportModule, AuthModule],
