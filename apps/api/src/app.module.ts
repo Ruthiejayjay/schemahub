@@ -21,6 +21,8 @@ import { formatGraphQLError } from "./graphql/format-error";
 import { GraphqlSupportModule } from "./graphql/graphql-support.module";
 import { SystemResolver } from "./graphql/system.resolver";
 import { HealthController } from "./health/health.controller";
+import { AuthModule } from "./modules/auth/auth.module";
+import { AuthService } from "./modules/auth/auth.service";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
 
@@ -47,10 +49,15 @@ const enableSandbox =
     PrismaModule,
     RedisModule,
     GraphqlSupportModule,
+    AuthModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      inject: [DataLoaderFactory],
-      useFactory: (dataLoaderFactory: DataLoaderFactory) => ({
+      imports: [GraphqlSupportModule, AuthModule],
+      inject: [DataLoaderFactory, AuthService],
+      useFactory: (
+        dataLoaderFactory: DataLoaderFactory,
+        authService: AuthService,
+      ) => ({
         autoSchemaFile:
           process.env.NODE_ENV === "production"
             ? true
@@ -67,7 +74,21 @@ const enableSandbox =
           createComplexityPlugin(MAX_QUERY_COMPLEXITY),
         ],
         subscriptions: {
-          "graphql-ws": true,
+          "graphql-ws": {
+            onConnect: async (ctx) => {
+              const params = ctx.connectionParams as
+                | Record<string, unknown>
+                | undefined;
+              const rawAuth = (params?.authorization ??
+                params?.Authorization) as string | undefined;
+              const token = authService.extractBearerToken(rawAuth);
+              if (!token) {
+                return;
+              }
+              const user = await authService.verifyAccessToken(token);
+              (ctx.extra as Record<string, unknown>).user = user;
+            },
+          },
         },
         context: ({
           req,
