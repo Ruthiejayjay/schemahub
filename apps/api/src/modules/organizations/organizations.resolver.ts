@@ -171,8 +171,9 @@ export class OrganizationsResolver {
   @ResolveField(() => [OrganizationMemberModel])
   async members(
     @Parent() org: OrganizationModel,
+    @Context() ctx: GqlContext,
   ): Promise<OrganizationMemberModel[]> {
-    return this.organizationsService.listMembers(org.id);
+    return ctx.loaders.membersByOrgId.load(org.id);
   }
 
   @ResolveField(() => AuditLogConnection)

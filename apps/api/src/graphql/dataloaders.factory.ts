@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   Organization,
+  OrganizationMember,
   OrgRole,
   Project,
   SchemaVersion,
@@ -21,6 +22,7 @@ export interface DataLoaders {
   projectById: DataLoader<string, Project | null>;
   versionById: DataLoader<string, SchemaVersion | null>;
   memberRoleByOrgAndUser: DataLoader<string, OrgRole | null>;
+  membersByOrgId: DataLoader<string, OrganizationMember[]>;
   projectsByOrgId: DataLoader<string, Project[]>;
   memberCountByOrgId: DataLoader<string, number>;
   projectCountByOrgId: DataLoader<string, number>;
@@ -86,6 +88,22 @@ export class DataLoaderFactory {
             rows.map((r) => [orgUserKey(r.organizationId, r.userId), r.role]),
           );
           return keys.map((k) => map.get(k) ?? null);
+        },
+      ),
+
+      membersByOrgId: new DataLoader<string, OrganizationMember[]>(
+        async (orgIds) => {
+          const rows = await this.prisma.organizationMember.findMany({
+            where: { organizationId: { in: [...new Set(orgIds)] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          });
+          const map = new Map<string, OrganizationMember[]>();
+          for (const row of rows) {
+            const list = map.get(row.organizationId) ?? [];
+            list.push(row);
+            map.set(row.organizationId, list);
+          }
+          return orgIds.map((id) => map.get(id) ?? []);
         },
       ),
 

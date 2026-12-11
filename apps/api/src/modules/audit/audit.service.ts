@@ -5,6 +5,7 @@ import {
   buildKeysetCursorWhere,
   normalizePageSize,
 } from "../../common/pagination/cursor.util";
+import { assertUuid } from "../../common/validation/zod.util";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuditLogConnection } from "./audit.models";
 
@@ -58,6 +59,7 @@ export class AuditService {
     first?: number | null,
     after?: string | null,
   ): Promise<AuditLogConnection> {
+    assertUuid(organizationId, "organizationId");
     const limit = normalizePageSize(first);
     const cursorWhere = buildKeysetCursorWhere(after);
 
@@ -78,6 +80,7 @@ export class AuditService {
     first?: number | null,
     after?: string | null,
   ): Promise<AuditLogConnection> {
+    assertUuid(projectId, "projectId");
     const limit = normalizePageSize(first);
     const cursorWhere = buildKeysetCursorWhere(after);
 

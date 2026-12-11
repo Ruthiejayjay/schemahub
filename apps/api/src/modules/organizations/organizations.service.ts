@@ -3,6 +3,7 @@ import { Organization, OrganizationMember, OrgRole } from '@prisma/client';
 import { z } from 'zod';
 import { DomainError } from '../../common/errors/domain.error';
 import {
+  assertUuid,
   parseWithZod,
   SLUG_REGEX,
   slugify,
@@ -96,6 +97,7 @@ export class OrganizationsService {
     organizationId: string,
     loaders?: DataLoaders,
   ): Promise<Organization> {
+    assertUuid(organizationId, 'organizationId');
     const org = loaders
       ? await loaders.organizationById.load(organizationId)
       : await this.prisma.organization.findUnique({
@@ -164,6 +166,7 @@ export class OrganizationsService {
     organizationId: string,
     input: UpdateOrganizationInput,
   ): Promise<Organization> {
+    assertUuid(organizationId, 'organizationId');
     const parsed = parseWithZod(updateOrgSchema, {
       ...(input.name !== undefined && input.name !== null
         ? { name: input.name }
@@ -212,6 +215,7 @@ export class OrganizationsService {
   }
 
   async delete(organizationId: string): Promise<boolean> {
+    assertUuid(organizationId, 'organizationId');
     const existing = await this.prisma.organization.findUnique({
       where: { id: organizationId },
       select: { id: true },
@@ -225,6 +229,7 @@ export class OrganizationsService {
   }
 
   async listMembers(organizationId: string): Promise<OrganizationMember[]> {
+    assertUuid(organizationId, 'organizationId');
     return this.prisma.organizationMember.findMany({
       where: { organizationId },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -236,6 +241,7 @@ export class OrganizationsService {
     organizationId: string,
     input: AddOrganizationMemberInput,
   ): Promise<OrganizationMember> {
+    assertUuid(organizationId, 'organizationId');
     const parsed = parseWithZod(addMemberSchema, input);
 
     const targetUser = await this.prisma.user.findUnique({
@@ -297,7 +303,13 @@ export class OrganizationsService {
     targetUserId: string,
     role: OrgRole,
   ): Promise<OrganizationMember> {
+    assertUuid(organizationId, 'organizationId');
+    assertUuid(targetUserId, 'userId');
+
     return this.prisma.$transaction(async (tx) => {
+      // Serialize concurrent owner changes on this organization
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`;
+
       const target = await tx.organizationMember.findUnique({
         where: {
           organizationId_userId: { organizationId, userId: targetUserId },
@@ -354,6 +366,9 @@ export class OrganizationsService {
     targetUserId: string,
     loaders?: DataLoaders,
   ): Promise<boolean> {
+    assertUuid(organizationId, 'organizationId');
+    assertUuid(targetUserId, 'userId');
+
     if (actorUserId !== targetUserId) {
       await this.authorizationService.requireOrgRole(
         actorUserId,
@@ -371,6 +386,9 @@ export class OrganizationsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      // Serialize concurrent owner removals on this organization
+      await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${organizationId}::uuid FOR UPDATE`;
+
       const target = await tx.organizationMember.findUnique({
         where: {
           organizationId_userId: { organizationId, userId: targetUserId },

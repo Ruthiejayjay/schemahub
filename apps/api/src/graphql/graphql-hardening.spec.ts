@@ -1,13 +1,17 @@
+import { ConfigService } from "@nestjs/config";
 import { OrgRole } from "@prisma/client";
 import { buildSchema, parse, validate } from "graphql";
 import { describe, expect, it } from "vitest";
 import { hasRequiredOrgRole } from "../common/auth/auth.types";
 import { DomainError } from "../common/errors/domain.error";
+import { assertUuid } from "../common/validation/zod.util";
+import { AuthService } from "../modules/auth/auth.service";
 import {
   DEFAULT_GOVERNANCE_POLICY,
   mergeGovernancePolicy,
   normalizeGovernancePolicy,
 } from "../modules/projects/governance-policy.util";
+import type { PrismaService } from "../prisma/prisma.service";
 import {
   calculateQueryComplexity,
   MAX_QUERY_COMPLEXITY,
@@ -164,4 +168,46 @@ describe("GraphQL depth limit, complexity, and error formatting", () => {
     expect(merged.lintRules.requireDescriptions).toBe(true);
     expect(merged.lintRules.fieldNamesCamelCase).toBe(true);
   });
+
+  it("validates UUID inputs and rejects malformed IDs with BAD_USER_INPUT", () => {
+    const validId = "01950000-0000-7000-8000-000000000001";
+    expect(assertUuid(validId, "projectId")).toBe(validId);
+
+    expect(() => assertUuid("not-a-uuid", "projectId")).toThrow(DomainError);
+    try {
+      assertUuid("12345", "projectId");
+    } catch (err) {
+      expect((err as DomainError).code).toBe("BAD_USER_INPUT");
+    }
+  });
+
+  it("fails fast in production when JWT_ACCESS_SECRET is missing or too short", () => {
+    const fakePrisma = {} as PrismaService;
+    const makeConfig = (values: Record<string, string | undefined>) =>
+      ({
+        get: (key: string) => values[key],
+      }) as unknown as ConfigService;
+
+    expect(
+      () => new AuthService(fakePrisma, makeConfig({ NODE_ENV: "production" })),
+    ).toThrow(/JWT_ACCESS_SECRET/);
+    expect(
+      () =>
+        new AuthService(
+          fakePrisma,
+          makeConfig({ NODE_ENV: "production", JWT_ACCESS_SECRET: "short" }),
+        ),
+    ).toThrow(/JWT_ACCESS_SECRET/);
+    expect(
+      () =>
+        new AuthService(
+          fakePrisma,
+          makeConfig({
+            NODE_ENV: "production",
+            JWT_ACCESS_SECRET: "a".repeat(32),
+          }),
+        ),
+    ).not.toThrow();
+  });
 });
+

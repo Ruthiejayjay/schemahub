@@ -8,7 +8,7 @@ import {
 } from '../../common/auth/auth.types';
 import { generateApiKey, sha256Hex } from '../../common/crypto/crypto.util';
 import { DomainError } from '../../common/errors/domain.error';
-import { parseWithZod } from '../../common/validation/zod.util';
+import { assertUuid, parseWithZod } from '../../common/validation/zod.util';
 import type { DataLoaders } from '../../graphql/dataloaders.factory';
 import { ApiKeyScopeEnum } from '../../graphql/enums';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -53,6 +53,7 @@ export class ApiKeysService {
     projectId: string,
     includeRevoked = false,
   ): Promise<ApiKey[]> {
+    assertUuid(projectId, 'projectId');
     return this.prisma.apiKey.findMany({
       where: {
         projectId,
@@ -67,6 +68,7 @@ export class ApiKeysService {
     projectId: string,
     input: CreateApiKeyInput,
   ): Promise<{ apiKey: ApiKey; plainTextKey: string }> {
+    assertUuid(projectId, 'projectId');
     const parsed = parseWithZod(createApiKeySchema, {
       name: input.name,
       scopes: input.scopes,
@@ -124,6 +126,7 @@ export class ApiKeysService {
     apiKeyId: string,
     loaders?: DataLoaders,
   ): Promise<ApiKey> {
+    assertUuid(apiKeyId, 'apiKeyId');
     const existing = await this.prisma.apiKey.findUnique({
       where: { id: apiKeyId },
       include: { project: { select: { organizationId: true } } },

@@ -69,10 +69,15 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {
-    this.accessSecret =
-      this.configService.get<string>('JWT_ACCESS_SECRET') ??
-      'dev_fallback_access_secret_do_not_use_in_production';
     this.isProd = this.configService.get<string>('NODE_ENV') === 'production';
+    const configuredSecret = this.configService.get<string>('JWT_ACCESS_SECRET');
+    if (this.isProd && (!configuredSecret || configuredSecret.length < 32)) {
+      throw new Error(
+        'JWT_ACCESS_SECRET must be configured with at least 32 characters in production',
+      );
+    }
+    this.accessSecret =
+      configuredSecret ?? 'dev_fallback_access_secret_do_not_use_in_production';
   }
 
   async register(input: RegisterInput): Promise<IssuedSession> {

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { OrgRole, Project } from '@prisma/client';
 import { hasRequiredOrgRole } from '../../common/auth/auth.types';
 import { DomainError } from '../../common/errors/domain.error';
+import { assertUuid } from '../../common/validation/zod.util';
 import { DataLoaders, orgUserKey } from '../../graphql/dataloaders.factory';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -14,6 +15,9 @@ export class AuthorizationService {
     organizationId: string,
     loaders?: DataLoaders,
   ): Promise<OrgRole | null> {
+    assertUuid(userId, 'userId');
+    assertUuid(organizationId, 'organizationId');
+
     if (loaders) {
       return loaders.memberRoleByOrgAndUser.load(
         orgUserKey(organizationId, userId),
@@ -56,6 +60,8 @@ export class AuthorizationService {
     minRole: OrgRole,
     loaders?: DataLoaders,
   ): Promise<{ project: Project; role: OrgRole }> {
+    assertUuid(projectId, 'projectId');
+
     const project = loaders
       ? await loaders.projectById.load(projectId)
       : await this.prisma.project.findUnique({ where: { id: projectId } });

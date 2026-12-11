@@ -8,6 +8,7 @@ import {
   normalizePageSize,
 } from "../../common/pagination/cursor.util";
 import {
+  assertUuid,
   parseWithZod,
   SLUG_REGEX,
   slugify,
@@ -76,6 +77,7 @@ export class ProjectsService {
     first?: number | null,
     after?: string | null,
   ): Promise<ProjectConnection> {
+    assertUuid(organizationId, "organizationId");
     const limit = normalizePageSize(first);
     const cursorWhere = buildKeysetCursorWhere(after);
 
@@ -128,6 +130,7 @@ export class ProjectsService {
   }
 
   async findById(projectId: string, loaders?: DataLoaders): Promise<Project> {
+    assertUuid(projectId, "projectId");
     const project = loaders
       ? await loaders.projectById.load(projectId)
       : await this.prisma.project.findUnique({ where: { id: projectId } });
@@ -142,6 +145,7 @@ export class ProjectsService {
     organizationId: string,
     input: CreateProjectInput,
   ): Promise<Project> {
+    assertUuid(organizationId, "organizationId");
     const derivedSlug = input.slug ? input.slug : slugify(input.name);
     const parsed = parseWithZod(createProjectSchema, {
       name: input.name,
@@ -208,6 +212,20 @@ export class ProjectsService {
     projectId: string,
     input: UpdateProjectInput,
   ): Promise<Project> {
+    assertUuid(projectId, "projectId");
+
+    if (
+      input.name === undefined &&
+      input.description === undefined &&
+      input.targetEndpointUrl === undefined &&
+      input.governancePolicy === undefined
+    ) {
+      throw new DomainError(
+        "BAD_USER_INPUT",
+        "Provide at least one field to update",
+      );
+    }
+
     const parsed = parseWithZod(updateProjectSchema, {
       ...(input.name !== undefined && input.name !== null
         ? { name: input.name }
@@ -273,6 +291,7 @@ export class ProjectsService {
   }
 
   async delete(actorUserId: string, projectId: string): Promise<boolean> {
+    assertUuid(projectId, "projectId");
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.project.findUnique({
         where: { id: projectId },
