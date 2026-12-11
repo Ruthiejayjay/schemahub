@@ -3,11 +3,13 @@ import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import { DomainErrorHttpFilter } from './common/errors/domain-http.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   app.use(cookieParser());
+  app.useGlobalFilters(new DomainErrorHttpFilter());
   const enableSandbox =
     process.env.NODE_ENV !== 'production' ||
     process.env.ENABLE_GRAPHQL_SANDBOX === 'true';
