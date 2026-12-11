@@ -23,6 +23,7 @@ import { SystemResolver } from "./graphql/system.resolver";
 import { HealthController } from "./health/health.controller";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { OrganizationsModule } from "./modules/organizations/organizations.module";
 import { AuthService } from "./modules/auth/auth.service";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
@@ -52,13 +53,14 @@ const enableSandbox =
     GraphqlSupportModule,
     AuthModule,
     AuditModule,
+    OrganizationsModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [GraphqlSupportModule, AuthModule],
       inject: [DataLoaderFactory, AuthService],
       useFactory: (
         dataLoaderFactory: DataLoaderFactory,
-        authService: AuthService,
+        authService: AuthService
       ) => ({
         autoSchemaFile:
           process.env.NODE_ENV === "production"
