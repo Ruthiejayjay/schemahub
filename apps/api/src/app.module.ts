@@ -46,8 +46,18 @@ const enableSandbox =
     }),
     LoggerModule.forRoot({
       pinoHttp: {
+        level:
+          process.env.NODE_ENV === "test"
+            ? "silent"
+            : (process.env.LOG_LEVEL ?? "info"),
+        redact: [
+          "req.headers.authorization",
+          "req.headers.cookie",
+          'res.headers["set-cookie"]',
+        ],
         transport:
-          process.env.NODE_ENV !== "production"
+          process.env.NODE_ENV !== "production" &&
+          process.env.NODE_ENV !== "test"
             ? { target: "pino-pretty", options: { singleLine: true } }
             : undefined,
       },

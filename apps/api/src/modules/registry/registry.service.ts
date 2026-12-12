@@ -235,6 +235,7 @@ export class RegistryService {
       }),
     );
 
+    loaders?.projectById.clear(project.id);
     return result.version;
   }
 
@@ -316,6 +317,21 @@ export class RegistryService {
     const lintDiagnostics = mapEngineLintDiagnostics(
       adapter.lint(params.sdl, policy.lintRules),
     );
+    const lintErrors = lintDiagnostics.filter(
+      (d) => d.severity === LintSeverityEnum.ERROR,
+    );
+
+    if (lintErrors.length > 0 && !params.overrideApproved) {
+      throw new DomainError(
+        "BAD_USER_INPUT",
+        `Schema failed ${lintErrors.length} lint error(s): ${lintErrors[0].message}`,
+        {
+          reason: "LINT_ERRORS",
+          lintErrors,
+        },
+      );
+    }
+
     const summary = summarizeChanges(changes);
     const gate = evaluatePolicyGate(summary, policy);
 

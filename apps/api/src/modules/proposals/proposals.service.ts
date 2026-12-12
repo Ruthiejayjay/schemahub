@@ -30,8 +30,10 @@ import {
   mapChangeCriticality,
   mapEngineLintDiagnostics,
   MAX_SDL_BYTES,
+  type NormalizedLintDiagnostic,
   summarizeChanges,
 } from '../registry/registry.util';
+import type { SchemaChangeRecord } from '@schemahub/schema-engine';
 import {
   CreateProposalInput,
   MergeProposalInput,
@@ -132,6 +134,35 @@ function reviewAuditAction(decision: ReviewDecision): string {
     default:
       return 'proposal.commented';
   }
+}
+
+function toLintDiagnosticsJson(
+  diagnostics: readonly NormalizedLintDiagnostic[],
+): Prisma.InputJsonValue {
+  return diagnostics.map((d) => ({
+    rule: d.rule,
+    severity: d.severity,
+    message: d.message,
+    line: d.line,
+    column: d.column,
+    endLine: d.endLine ?? null,
+    endColumn: d.endColumn ?? null,
+  }));
+}
+
+function toProposalChangeRows(
+  proposalId: string,
+  changes: readonly SchemaChangeRecord[],
+): Prisma.SchemaChangeCreateManyInput[] {
+  return changes.map((c) => ({
+    schemaVersionId: null,
+    proposalId,
+    criticality: mapChangeCriticality(c.criticality),
+    code: c.code,
+    path: c.path,
+    message: c.message,
+    meta: c.meta as Prisma.InputJsonValue,
+  }));
 }
 
 @Injectable()
@@ -285,17 +316,7 @@ export class ProposalsService {
       });
       const proposalNumber = (latestProposal?.proposalNumber ?? 0) + 1;
 
-      const lintDiagnosticsJson: Prisma.InputJsonValue = lintDiagnostics.map(
-        (d) => ({
-          rule: d.rule,
-          severity: d.severity,
-          message: d.message,
-          line: d.line,
-          column: d.column,
-          endLine: d.endLine ?? null,
-          endColumn: d.endColumn ?? null,
-        }),
-      );
+      const lintDiagnosticsJson = toLintDiagnosticsJson(lintDiagnostics);
 
       const proposal = await tx.schemaProposal.create({
         data: {
@@ -317,15 +338,7 @@ export class ProposalsService {
 
       if (changes.length > 0) {
         await tx.schemaChange.createMany({
-          data: changes.map((c) => ({
-            schemaVersionId: null,
-            proposalId: proposal.id,
-            criticality: mapChangeCriticality(c.criticality),
-            code: c.code,
-            path: c.path,
-            message: c.message,
-            meta: c.meta as Prisma.InputJsonValue,
-          })),
+          data: toProposalChangeRows(proposal.id, changes),
         });
       }
 
@@ -375,19 +388,34 @@ export class ProposalsService {
         ? OrgRole.MEMBER
         : OrgRole.ADMIN;
 
-    const { project } = await this.authorizationService.requireProjectRole(
-      actorUserId,
-      existing.projectId,
-      requiredRole,
-      loaders,
-    );
+    const { project: preProject } =
+      await this.authorizationService.requireProjectRole(
+        actorUserId,
+        existing.projectId,
+        requiredRole,
+        loaders,
+      );
 
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM projects WHERE id = ${project.id}::uuid FOR UPDATE`;
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM projects WHERE id = ${preProject.id}::uuid FOR UPDATE`;
 
-      const locked = await tx.schemaProposal.findUnique({
-        where: { id: proposalId },
-      });
+      const [project, locked] = await Promise.all([
+        tx.project.findUnique({
+          where: { id: preProject.id },
+          select: {
+            id: true,
+            organizationId: true,
+            currentVersionId: true,
+            latestVersionNumber: true,
+          },
+        }),
+        tx.schemaProposal.findUnique({
+          where: { id: proposalId },
+        }),
+      ]);
+      if (!project) {
+        throw new DomainError('NOT_FOUND', 'Project not found');
+      }
       if (!locked) {
         throw new DomainError('NOT_FOUND', 'Schema proposal not found');
       }
@@ -399,6 +427,22 @@ export class ProposalsService {
         throw new DomainError(
           'CONFLICT',
           `Cannot submit ${parsed.decision} review on a ${locked.status} proposal`,
+        );
+      }
+
+      if (
+        parsed.decision === ReviewDecision.APPROVED &&
+        project.currentVersionId !== locked.baseVersionId
+      ) {
+        throw new DomainError(
+          'PROPOSAL_STALE',
+          'Cannot approve a stale proposal; rebase against the latest version first',
+          {
+            proposalId: locked.id,
+            proposalBaseVersionId: locked.baseVersionId,
+            projectCurrentVersionId: project.currentVersionId,
+            projectLatestVersionNumber: project.latestVersionNumber,
+          },
         );
       }
 
@@ -453,6 +497,11 @@ export class ProposalsService {
 
       return { proposal: updatedProposal, review };
     });
+
+    loaders?.projectById.clear(preProject.id);
+    loaders?.proposalById.clear(proposalId);
+    loaders?.reviewsByProposalId.clear(proposalId);
+    return result;
   }
 
   async rebase(
@@ -497,7 +546,7 @@ export class ProposalsService {
       effectiveSdl,
     );
 
-    return this.prisma.$transaction(async (tx) => {
+    const updatedProposal = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${preProject.id}::uuid FOR UPDATE`;
 
       const [project, locked] = await Promise.all([
@@ -552,17 +601,7 @@ export class ProposalsService {
         ? ProposalStatus.OPEN
         : locked.status;
 
-      const lintDiagnosticsJson: Prisma.InputJsonValue = lintDiagnostics.map(
-        (d) => ({
-          rule: d.rule,
-          severity: d.severity,
-          message: d.message,
-          line: d.line,
-          column: d.column,
-          endLine: d.endLine ?? null,
-          endColumn: d.endColumn ?? null,
-        }),
-      );
+      const lintDiagnosticsJson = toLintDiagnosticsJson(lintDiagnostics);
 
       await tx.schemaChange.deleteMany({
         where: { proposalId: locked.id },
@@ -570,15 +609,7 @@ export class ProposalsService {
 
       if (changes.length > 0) {
         await tx.schemaChange.createMany({
-          data: changes.map((c) => ({
-            schemaVersionId: null,
-            proposalId: locked.id,
-            criticality: mapChangeCriticality(c.criticality),
-            code: c.code,
-            path: c.path,
-            message: c.message,
-            meta: c.meta as Prisma.InputJsonValue,
-          })),
+          data: toProposalChangeRows(locked.id, changes),
         });
       }
 
@@ -617,6 +648,11 @@ export class ProposalsService {
 
       return updated;
     });
+
+    loaders?.projectById.clear(preProject.id);
+    loaders?.proposalById.clear(proposalId);
+    loaders?.changesByProposalId.clear(proposalId);
+    return updatedProposal;
   }
 
   async merge(
@@ -647,7 +683,7 @@ export class ProposalsService {
         loaders,
       );
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${preProject.id}::uuid FOR UPDATE`;
 
       const [project, locked] = await Promise.all([
@@ -766,6 +802,11 @@ export class ProposalsService {
         version: published.version,
       };
     });
+
+    loaders?.projectById.clear(preProject.id);
+    loaders?.proposalById.clear(proposalId);
+    loaders?.reviewsByProposalId.clear(proposalId);
+    return result;
   }
 
   async close(
@@ -799,7 +840,7 @@ export class ProposalsService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const closedProposal = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${project.id}::uuid FOR UPDATE`;
 
       const locked = await tx.schemaProposal.findUnique({
@@ -841,5 +882,9 @@ export class ProposalsService {
 
       return closed;
     });
+
+    loaders?.projectById.clear(project.id);
+    loaders?.proposalById.clear(proposalId);
+    return closedProposal;
   }
 }

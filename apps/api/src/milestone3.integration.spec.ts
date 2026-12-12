@@ -1,4 +1,6 @@
+import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import type { AddressInfo } from 'node:net';
@@ -110,10 +112,12 @@ describe.skipIf(!runDbTests)(
         imports: [AppModule],
       }).compile();
 
-      app = moduleRef.createNestApplication();
-      app.use(cookieParser());
-      app.useGlobalFilters(new DomainErrorHttpFilter());
-      await app.listen(0, '127.0.0.1');
+      const nestApp = moduleRef.createNestApplication<NestExpressApplication>();
+      nestApp.useBodyParser('json', { limit: '3mb' });
+      nestApp.use(cookieParser());
+      nestApp.useGlobalFilters(new DomainErrorHttpFilter());
+      await nestApp.listen(0, '127.0.0.1');
+      app = nestApp;
 
       const addr = app.getHttpServer().address() as AddressInfo;
       baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -579,6 +583,20 @@ describe.skipIf(!runDbTests)(
       );
       expect(staleCheck.data!.proposalById.isStale).toBe(true);
 
+      // Approving a stale proposal is also blocked with PROPOSAL_STALE
+      const staleApprove = await gql(
+        `
+          mutation Rev($proposalId: ID!, $input: ReviewProposalInput!) {
+            reviewProposal(proposalId: $proposalId, input: $input) {
+              proposal { status }
+            }
+          }
+        `,
+        { proposalId, input: { decision: 'APPROVED' } },
+        owner.accessToken,
+      );
+      expect(staleApprove.errors?.[0].extensions?.code).toBe('PROPOSAL_STALE');
+
       const staleMerge = await gql(
         `
           mutation Merge($proposalId: ID!) {
@@ -642,6 +660,49 @@ describe.skipIf(!runDbTests)(
       );
       expect(approveRes.errors).toBeUndefined();
       expect(approveRes.data!.reviewProposal.proposal.status).toBe('APPROVED');
+
+      // CHANGES_REQUESTED reverts APPROVED back to OPEN
+      const changesReqRes = await gql<{
+        reviewProposal: { proposal: { status: string } };
+      }>(
+        `
+          mutation Rev($proposalId: ID!, $input: ReviewProposalInput!) {
+            reviewProposal(proposalId: $proposalId, input: $input) {
+              proposal { status }
+            }
+          }
+        `,
+        {
+          proposalId,
+          input: {
+            decision: 'CHANGES_REQUESTED',
+            body: 'Please also keep bio field',
+          },
+        },
+        owner.accessToken,
+      );
+      expect(changesReqRes.errors).toBeUndefined();
+      expect(changesReqRes.data!.reviewProposal.proposal.status).toBe('OPEN');
+
+      // Re-approve to verify rebase SDL change resets APPROVED -> OPEN
+      const reApproveRes = await gql<{
+        reviewProposal: { proposal: { status: string } };
+      }>(
+        `
+          mutation Rev($proposalId: ID!, $input: ReviewProposalInput!) {
+            reviewProposal(proposalId: $proposalId, input: $input) {
+              proposal { status }
+            }
+          }
+        `,
+        {
+          proposalId,
+          input: { decision: 'APPROVED', body: 'Re-approved' },
+        },
+        owner.accessToken,
+      );
+      expect(reApproveRes.errors).toBeUndefined();
+      expect(reApproveRes.data!.reviewProposal.proposal.status).toBe('APPROVED');
 
       // Modifying SDL via rebase after approval resets status back to OPEN
       const resetRes = await gql<{ rebaseProposal: { status: string } }>(
@@ -766,6 +827,48 @@ describe.skipIf(!runDbTests)(
       const checkOnlyKey = checkOnlyKeyRes.data!.createApiKey.plainTextKey;
       const fullCiKey = fullCiKeyRes.data!.createApiKey.plainTextKey;
 
+      // POST /checks with lint ERROR (snake_case field) -> HTTP 200, passed: false, lintErrors populated
+      const lintErrorSdl = `
+        type Query {
+          user(id: ID!): User
+        }
+        type User {
+          id: ID!
+          name: String!
+          nickname: String
+          avatarUrl: String
+          bio: String
+          bad_snake_field: String
+        }
+      `;
+      const ciLintCheck = await rest<{
+        passed: boolean;
+        valid: boolean;
+        lintErrors: Array<{ rule: string; severity: string }>;
+      }>(`/api/v1/projects/${projectSlug}/checks`, {
+        method: 'POST',
+        apiKey: checkOnlyKey,
+        body: { sdl: lintErrorSdl },
+      });
+      expect(ciLintCheck.status).toBe(200);
+      expect(ciLintCheck.body.valid).toBe(true);
+      expect(ciLintCheck.body.passed).toBe(false);
+      expect(ciLintCheck.body.lintErrors[0].rule).toBe(
+        'FIELD_NAMES_CAMEL_CASE',
+      );
+
+      // CI publish of schema with lint ERROR is blocked consistently with 400 BAD_USER_INPUT
+      const ciLintPublish = await rest<{
+        error: { code: string; details?: { reason?: string } };
+      }>(`/api/v1/projects/${projectSlug}/versions`, {
+        method: 'POST',
+        apiKey: fullCiKey,
+        body: { sdl: lintErrorSdl },
+      });
+      expect(ciLintPublish.status).toBe(400);
+      expect(ciLintPublish.body.error.code).toBe('BAD_USER_INPUT');
+      expect(ciLintPublish.body.error.details?.reason).toBe('LINT_ERRORS');
+
       // POST /checks with breaking change -> HTTP 200, passed: false
       const ciBreakingCheck = await rest<{
         passed: boolean;
@@ -858,16 +961,34 @@ describe.skipIf(!runDbTests)(
       expect(ciSafePublish.body.version.versionNumber).toBe(5);
       expect(ciSafePublish.body.version.gitSha).toBe('deadbeef1234');
 
-      // GET /versions/latest & GET /versions?first=2
+      // GET /versions/latest, GET /versions/:versionNumber & GET /versions?first=2
       const latestRest = await rest<{
         version: { versionNumber: number; sdl: string };
-        changes: Array<{ code: string }>;
+        changes: Array<{ code: string; proposalId?: unknown }>;
       }>(`/api/v1/projects/${projectSlug}/versions/latest`, {
         apiKey: fullCiKey,
       });
       expect(latestRest.status).toBe(200);
       expect(latestRest.body.version.versionNumber).toBe(5);
       expect(latestRest.body.changes[0].code).toBe('FIELD_ADDED');
+      expect(latestRest.body.changes[0]).not.toHaveProperty('proposalId');
+
+      const byNumRest = await rest<{
+        version: { versionNumber: number; sdl: string };
+        changes: Array<{ code: string }>;
+      }>(`/api/v1/projects/${projectSlug}/versions/2`, {
+        apiKey: fullCiKey,
+      });
+      expect(byNumRest.status).toBe(200);
+      expect(byNumRest.body.version.versionNumber).toBe(2);
+      expect(byNumRest.body.changes[0].code).toBe('FIELD_ADDED');
+
+      const invalidNumRest = await rest<{ error: { code: string } }>(
+        `/api/v1/projects/${projectSlug}/versions/0`,
+        { apiKey: fullCiKey },
+      );
+      expect(invalidNumRest.status).toBe(400);
+      expect(invalidNumRest.body.error.code).toBe('BAD_USER_INPUT');
 
       const listRest = await rest<{
         versions: Array<{ versionNumber: number }>;
@@ -882,6 +1003,7 @@ describe.skipIf(!runDbTests)(
       // Verify GraphQL resolves publishedByApiKeyName cleanly for CI-published v5
       const v5Gql = await gql<{
         schemaVersion: {
+          id: string;
           versionNumber: number;
           publishedByApiKeyName: string | null;
         };
@@ -889,6 +1011,7 @@ describe.skipIf(!runDbTests)(
         `
           query Ver($projectId: ID!) {
             schemaVersion(projectId: $projectId, versionNumber: 5) {
+              id
               versionNumber
               publishedByApiKeyName
             }
@@ -901,6 +1024,178 @@ describe.skipIf(!runDbTests)(
       expect(v5Gql.data!.schemaVersion.publishedByApiKeyName).toBe(
         'GitHub Actions Deploy',
       );
+
+      // 13. Cross-org isolation on schemaVersionById, closeProposal, REJECTED proposal, ADMIN overrideBreaking & AuditLogs
+      const outsider = await registerUser('outsider');
+      const outsiderVersion = await gql(
+        `
+          query VerById($versionId: ID!) {
+            schemaVersionById(versionId: $versionId) { id }
+          }
+        `,
+        { versionId: v5Gql.data!.schemaVersion.id },
+        outsider.accessToken,
+      );
+      expect(outsiderVersion.errors?.[0].extensions?.code).toBe('FORBIDDEN');
+
+      // Open Proposal #2 -> author closes it -> double close fails with CONFLICT
+      const prop2Res = await gql<{
+        createProposal: { id: string; proposalNumber: number };
+      }>(
+        `
+          mutation CreateProp($projectId: ID!, $input: CreateProposalInput!) {
+            createProposal(projectId: $projectId, input: $input) { id proposalNumber }
+          }
+        `,
+        {
+          projectId,
+          input: {
+            title: 'Draft proposal to close',
+            candidateSdl: `${ciSafeSdl.replace('locale: String', 'locale: String\n timezone: String')}`,
+          },
+        },
+        member.accessToken,
+      );
+      expect(prop2Res.errors).toBeUndefined();
+      const prop2Id = prop2Res.data!.createProposal.id;
+      expect(prop2Res.data!.createProposal.proposalNumber).toBe(2);
+
+      const closeRes = await gql<{
+        closeProposal: { status: string; closedAt: string | null };
+      }>(
+        `
+          mutation Close($proposalId: ID!) {
+            closeProposal(proposalId: $proposalId) { status closedAt }
+          }
+        `,
+        { proposalId: prop2Id },
+        member.accessToken,
+      );
+      expect(closeRes.errors).toBeUndefined();
+      expect(closeRes.data!.closeProposal.status).toBe('CLOSED');
+      expect(closeRes.data!.closeProposal.closedAt).not.toBeNull();
+
+      const doubleClose = await gql(
+        `
+          mutation Close($proposalId: ID!) {
+            closeProposal(proposalId: $proposalId) { status }
+          }
+        `,
+        { proposalId: prop2Id },
+        owner.accessToken,
+      );
+      expect(doubleClose.errors?.[0].extensions?.code).toBe('CONFLICT');
+
+      // Open Proposal #3 -> OWNER rejects it -> subsequent merge fails with CONFLICT
+      const prop3Res = await gql<{ createProposal: { id: string } }>(
+        `
+          mutation CreateProp($projectId: ID!, $input: CreateProposalInput!) {
+            createProposal(projectId: $projectId, input: $input) { id }
+          }
+        `,
+        {
+          projectId,
+          input: {
+            title: 'Proposal to reject',
+            candidateSdl: `${ciSafeSdl.replace('locale: String', 'locale: String\n country: String')}`,
+          },
+        },
+        member.accessToken,
+      );
+      const prop3Id = prop3Res.data!.createProposal.id;
+
+      const rejectRes = await gql<{
+        reviewProposal: {
+          proposal: { status: string; closedAt: string | null };
+        };
+      }>(
+        `
+          mutation Rev($proposalId: ID!, $input: ReviewProposalInput!) {
+            reviewProposal(proposalId: $proposalId, input: $input) {
+              proposal { status closedAt }
+            }
+          }
+        `,
+        {
+          proposalId: prop3Id,
+          input: { decision: 'REJECTED', body: 'Not aligned with roadmap' },
+        },
+        owner.accessToken,
+      );
+      expect(rejectRes.errors).toBeUndefined();
+      expect(rejectRes.data!.reviewProposal.proposal.status).toBe('REJECTED');
+      expect(rejectRes.data!.reviewProposal.proposal.closedAt).not.toBeNull();
+
+      const mergeRejected = await gql(
+        `
+          mutation Merge($proposalId: ID!) {
+            mergeProposal(proposalId: $proposalId) { proposal { id } }
+          }
+        `,
+        { proposalId: prop3Id },
+        owner.accessToken,
+      );
+      expect(mergeRejected.errors?.[0].extensions?.code).toBe('CONFLICT');
+
+      // OWNER direct publish with overrideBreaking: true succeeds (v6)
+      const ownerOverrideRes = await gql<{
+        publishSchema: { versionNumber: number; breakingCount: number };
+      }>(
+        `
+          mutation Pub($projectId: ID!, $input: PublishSchemaInput!) {
+            publishSchema(projectId: $projectId, input: $input) {
+              versionNumber
+              breakingCount
+            }
+          }
+        `,
+        {
+          projectId,
+          input: {
+            sdl: `
+              type Query { user(id: ID!): User }
+              type User { id: ID! name: String! }
+            `,
+            commitMessage: 'Emergency breaking cleanup',
+            overrideBreaking: true,
+          },
+        },
+        owner.accessToken,
+      );
+      expect(ownerOverrideRes.errors).toBeUndefined();
+      expect(ownerOverrideRes.data!.publishSchema.versionNumber).toBe(6);
+      expect(ownerOverrideRes.data!.publishSchema.breakingCount).toBeGreaterThan(
+        0,
+      );
+
+      // Verify append-only AuditLog trail persisted all major Milestone 3 actions
+      const auditRes = await gql<{
+        projectAuditLogs: {
+          edges: Array<{ node: { action: string } }>;
+        };
+      }>(
+        `
+          query Logs($projectId: ID!) {
+            projectAuditLogs(projectId: $projectId, first: 50) {
+              edges { node { action } }
+            }
+          }
+        `,
+        { projectId },
+        viewer.accessToken,
+      );
+      expect(auditRes.errors).toBeUndefined();
+      const actions = new Set(
+        auditRes.data!.projectAuditLogs.edges.map((e) => e.node.action),
+      );
+      expect(actions.has('schema.published')).toBe(true);
+      expect(actions.has('proposal.opened')).toBe(true);
+      expect(actions.has('proposal.rebased')).toBe(true);
+      expect(actions.has('proposal.approved')).toBe(true);
+      expect(actions.has('proposal.changes_requested')).toBe(true);
+      expect(actions.has('proposal.merged')).toBe(true);
+      expect(actions.has('proposal.closed')).toBe(true);
+      expect(actions.has('proposal.rejected')).toBe(true);
     });
 
     it('serializes concurrent publishes with FOR UPDATE (monotonic versions + duplicate no-op detection)', async () => {

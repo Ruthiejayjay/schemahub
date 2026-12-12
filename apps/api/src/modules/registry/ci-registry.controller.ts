@@ -9,7 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import type { SchemaVersion } from '@prisma/client';
+import type { Prisma, SchemaVersion } from '@prisma/client';
 import type { Request } from 'express';
 import type { ApiKeyPrincipal } from '../../common/auth/auth.types';
 import { DomainError } from '../../common/errors/domain.error';
@@ -39,6 +39,22 @@ function assertJsonObjectBody(body: unknown): Record<string, unknown> {
     );
   }
   return body as Record<string, unknown>;
+}
+
+function serializeChange(change: {
+  criticality: string;
+  code: string;
+  path: string;
+  message: string;
+  meta: Prisma.JsonValue | Record<string, unknown>;
+}) {
+  return {
+    criticality: change.criticality,
+    code: change.code,
+    path: change.path,
+    message: change.message,
+    meta: change.meta,
+  };
 }
 
 function serializeVersion(version: SchemaVersion, includeSdl: boolean) {
@@ -151,7 +167,7 @@ export class CiRegistryController {
 
     return {
       version: serializeVersion(result.version, false),
-      changes: result.changes,
+      changes: result.changes.map(serializeChange),
       lintDiagnostics: result.lintDiagnostics,
     };
   }
@@ -216,7 +232,7 @@ export class CiRegistryController {
 
     return {
       version: serializeVersion(version, true),
-      changes,
+      changes: changes.map(serializeChange),
     };
   }
 
@@ -247,7 +263,7 @@ export class CiRegistryController {
 
     return {
       version: serializeVersion(version, true),
-      changes,
+      changes: changes.map(serializeChange),
     };
   }
 }
