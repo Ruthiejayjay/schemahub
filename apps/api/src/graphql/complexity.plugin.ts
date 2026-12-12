@@ -1,4 +1,4 @@
-import type { ApolloServerPlugin } from '@apollo/server';
+import type { ApolloServerPlugin } from "@apollo/server";
 import {
   DocumentNode,
   FieldNode,
@@ -6,29 +6,32 @@ import {
   getOperationAST,
   Kind,
   SelectionSetNode,
-} from 'graphql';
-import { DomainError } from '../common/errors/domain.error';
+} from "graphql";
+import { DomainError } from "../common/errors/domain.error";
 import {
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
-} from '../common/pagination/cursor.util';
+} from "../common/pagination/cursor.util";
 
 export const MAX_QUERY_COMPLEXITY = 1000;
 
 const CONNECTION_OR_LIST_FIELDS = new Set([
-  'projects',
-  'members',
-  'apiKeys',
-  'projectApiKeys',
-  'myOrganizations',
-  'auditLogs',
-  'versions',
-  'proposals',
-  'reviews',
-  'changes',
-  'webhookEndpoints',
-  'webhookDeliveries',
-  'attempts',
+  "projects",
+  "members",
+  "apiKeys",
+  "projectApiKeys",
+  "myOrganizations",
+  "auditLogs",
+  "organizationAuditLogs",
+  "projectAuditLogs",
+  "versions",
+  "schemaVersions",
+  "proposals",
+  "reviews",
+  "changes",
+  "webhookEndpoints",
+  "webhookDeliveries",
+  "attempts",
 ]);
 
 function resolveNumericArg(
@@ -46,7 +49,7 @@ function resolveNumericArg(
 
   if (arg.value.kind === Kind.VARIABLE && variables) {
     const val = variables[arg.value.name.value];
-    if (typeof val === 'number' && Number.isFinite(val)) {
+    if (typeof val === "number" && Number.isFinite(val)) {
       return val;
     }
   }
@@ -65,7 +68,7 @@ function estimateSelectionSetComplexity(
   for (const selection of selectionSet.selections) {
     if (selection.kind === Kind.FIELD) {
       const name = selection.name.value;
-      if (name.startsWith('__')) continue;
+      if (name.startsWith("__")) continue;
 
       if (!selection.selectionSet) {
         total += 1;
@@ -79,7 +82,7 @@ function estimateSelectionSetComplexity(
         visitedFragments,
       );
 
-      const firstArg = resolveNumericArg(selection, 'first', variables);
+      const firstArg = resolveNumericArg(selection, "first", variables);
       let multiplier = 1;
       if (firstArg !== undefined) {
         multiplier = Math.max(1, Math.min(firstArg, MAX_PAGE_SIZE));
@@ -152,7 +155,7 @@ export function createComplexityPlugin(
           );
           if (complexity > maxComplexity) {
             throw new DomainError(
-              'QUERY_COMPLEXITY_EXCEEDED',
+              "QUERY_COMPLEXITY_EXCEEDED",
               `Query complexity of ${complexity} exceeds maximum allowed complexity of ${maxComplexity}`,
               { complexity, maxComplexity },
             );

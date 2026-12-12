@@ -1,4 +1,4 @@
-import { registerEnumType } from '@nestjs/graphql';
+import { registerEnumType } from "@nestjs/graphql";
 import {
   ChangeCriticality,
   DeliveryStatus,
@@ -6,13 +6,18 @@ import {
   ProposalStatus,
   ReviewDecision,
   SchemaFormat,
-} from '@prisma/client';
-import { GraphQLScalarType, Kind, ValueNode } from 'graphql';
+} from "@prisma/client";
+import { GraphQLScalarType, Kind, ValueNode } from "graphql";
 
 export enum ApiKeyScopeEnum {
-  SCHEMA_READ = 'schema:read',
-  SCHEMA_CHECK = 'schema:check',
-  SCHEMA_PUBLISH = 'schema:publish',
+  SCHEMA_READ = "schema:read",
+  SCHEMA_CHECK = "schema:check",
+  SCHEMA_PUBLISH = "schema:publish",
+}
+
+export enum LintSeverityEnum {
+  ERROR = "ERROR",
+  WARNING = "WARNING",
 }
 
 let enumsRegistered = false;
@@ -22,32 +27,36 @@ export function registerGraphQLEnums(): void {
   enumsRegistered = true;
 
   registerEnumType(OrgRole, {
-    name: 'OrgRole',
-    description: 'Organization role (OWNER > ADMIN > MEMBER > VIEWER)',
+    name: "OrgRole",
+    description: "Organization role (OWNER > ADMIN > MEMBER > VIEWER)",
   });
   registerEnumType(SchemaFormat, {
-    name: 'SchemaFormat',
-    description: 'Schema format supported by a project',
+    name: "SchemaFormat",
+    description: "Schema format supported by a project",
   });
   registerEnumType(ProposalStatus, {
-    name: 'ProposalStatus',
-    description: 'Lifecycle status of a schema change proposal',
+    name: "ProposalStatus",
+    description: "Lifecycle status of a schema change proposal",
   });
   registerEnumType(ReviewDecision, {
-    name: 'ReviewDecision',
-    description: 'Review decision recorded on a schema proposal',
+    name: "ReviewDecision",
+    description: "Review decision recorded on a schema proposal",
   });
   registerEnumType(ChangeCriticality, {
-    name: 'ChangeCriticality',
-    description: 'Severity classification of a detected schema change',
+    name: "ChangeCriticality",
+    description: "Severity classification of a detected schema change",
   });
   registerEnumType(DeliveryStatus, {
-    name: 'DeliveryStatus',
-    description: 'Webhook delivery execution status',
+    name: "DeliveryStatus",
+    description: "Webhook delivery execution status",
   });
   registerEnumType(ApiKeyScopeEnum, {
-    name: 'ApiKeyScope',
-    description: 'Permission scope granted to a project CI API key',
+    name: "ApiKeyScope",
+    description: "Permission scope granted to a project CI API key",
+  });
+  registerEnumType(LintSeverityEnum, {
+    name: "LintSeverity",
+    description: "Severity level for a schema lint diagnostic",
   });
 }
 
@@ -82,10 +91,9 @@ function parseJsonLiteral(
 }
 
 export const GraphQLJSONObject = new GraphQLScalarType({
-  name: 'JSONObject',
-  description: 'Arbitrary JSON object value',
+  name: "JSONObject",
+  description: "Arbitrary JSON object value",
   serialize: (value: unknown) => value,
   parseValue: (value: unknown) => value,
-  parseLiteral: (ast: ValueNode, variables) =>
-    parseJsonLiteral(ast, variables),
+  parseLiteral: (ast: ValueNode, variables) => parseJsonLiteral(ast, variables),
 });
