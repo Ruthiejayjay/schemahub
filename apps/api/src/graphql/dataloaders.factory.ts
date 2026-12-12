@@ -1,14 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable } from "@nestjs/common";
 import {
+  ApiKey,
   Organization,
   OrganizationMember,
   OrgRole,
   Project,
+  ProposalReview,
+  SchemaChange,
+  SchemaProposal,
   SchemaVersion,
   User,
-} from '@prisma/client';
-import DataLoader from 'dataloader';
-import { PrismaService } from '../prisma/prisma.service';
+} from "@prisma/client";
+import DataLoader from "dataloader";
+import { PrismaService } from "../prisma/prisma.service";
 
 export interface VersionChangeCounts {
   breaking: number;
@@ -21,12 +25,17 @@ export interface DataLoaders {
   organizationById: DataLoader<string, Organization | null>;
   projectById: DataLoader<string, Project | null>;
   versionById: DataLoader<string, SchemaVersion | null>;
+  apiKeyById: DataLoader<string, ApiKey | null>;
+  proposalById: DataLoader<string, SchemaProposal | null>;
   memberRoleByOrgAndUser: DataLoader<string, OrgRole | null>;
   membersByOrgId: DataLoader<string, OrganizationMember[]>;
   projectsByOrgId: DataLoader<string, Project[]>;
   memberCountByOrgId: DataLoader<string, number>;
   projectCountByOrgId: DataLoader<string, number>;
   changeCountsByVersionId: DataLoader<string, VersionChangeCounts>;
+  changesByVersionId: DataLoader<string, SchemaChange[]>;
+  changesByProposalId: DataLoader<string, SchemaChange[]>;
+  reviewsByProposalId: DataLoader<string, ProposalReview[]>;
 }
 
 export function orgUserKey(organizationId: string, userId: string): string {
@@ -73,11 +82,29 @@ export class DataLoaderFactory {
         return ids.map((id) => map.get(id) ?? null);
       }),
 
+      apiKeyById: new DataLoader<string, ApiKey | null>(async (ids) => {
+        const rows = await this.prisma.apiKey.findMany({
+          where: { id: { in: [...new Set(ids)] } },
+        });
+        const map = new Map(rows.map((k) => [k.id, k]));
+        return ids.map((id) => map.get(id) ?? null);
+      }),
+
+      proposalById: new DataLoader<string, SchemaProposal | null>(
+        async (ids) => {
+          const rows = await this.prisma.schemaProposal.findMany({
+            where: { id: { in: [...new Set(ids)] } },
+          });
+          const map = new Map(rows.map((p) => [p.id, p]));
+          return ids.map((id) => map.get(id) ?? null);
+        },
+      ),
+
       memberRoleByOrgAndUser: new DataLoader<string, OrgRole | null>(
         async (keys) => {
           const uniqueKeys = [...new Set(keys)];
           const pairs = uniqueKeys.map((key) => {
-            const [organizationId, userId] = key.split(':');
+            const [organizationId, userId] = key.split(":");
             return { organizationId, userId };
           });
           const rows = await this.prisma.organizationMember.findMany({
@@ -95,7 +122,7 @@ export class DataLoaderFactory {
         async (orgIds) => {
           const rows = await this.prisma.organizationMember.findMany({
             where: { organizationId: { in: [...new Set(orgIds)] } },
-            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           });
           const map = new Map<string, OrganizationMember[]>();
           for (const row of rows) {
@@ -110,7 +137,7 @@ export class DataLoaderFactory {
       projectsByOrgId: new DataLoader<string, Project[]>(async (orgIds) => {
         const rows = await this.prisma.project.findMany({
           where: { organizationId: { in: [...new Set(orgIds)] } },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         });
         const map = new Map<string, Project[]>();
         for (const row of rows) {
@@ -123,7 +150,7 @@ export class DataLoaderFactory {
 
       memberCountByOrgId: new DataLoader<string, number>(async (orgIds) => {
         const grouped = await this.prisma.organizationMember.groupBy({
-          by: ['organizationId'],
+          by: ["organizationId"],
           where: { organizationId: { in: [...new Set(orgIds)] } },
           _count: { _all: true },
         });
@@ -135,7 +162,7 @@ export class DataLoaderFactory {
 
       projectCountByOrgId: new DataLoader<string, number>(async (orgIds) => {
         const grouped = await this.prisma.project.groupBy({
-          by: ['organizationId'],
+          by: ["organizationId"],
           where: { organizationId: { in: [...new Set(orgIds)] } },
           _count: { _all: true },
         });
@@ -169,6 +196,56 @@ export class DataLoaderFactory {
           return versionIds.map(
             (id) => map.get(id) ?? { breaking: 0, dangerous: 0, safe: 0 },
           );
+        },
+      ),
+
+      changesByVersionId: new DataLoader<string, SchemaChange[]>(
+        async (versionIds) => {
+          const rows = await this.prisma.schemaChange.findMany({
+            where: { schemaVersionId: { in: [...new Set(versionIds)] } },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          });
+          const map = new Map<string, SchemaChange[]>();
+          for (const row of rows) {
+            if (!row.schemaVersionId) continue;
+            const list = map.get(row.schemaVersionId) ?? [];
+            list.push(row);
+            map.set(row.schemaVersionId, list);
+          }
+          return versionIds.map((id) => map.get(id) ?? []);
+        },
+      ),
+
+      changesByProposalId: new DataLoader<string, SchemaChange[]>(
+        async (proposalIds) => {
+          const rows = await this.prisma.schemaChange.findMany({
+            where: { proposalId: { in: [...new Set(proposalIds)] } },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          });
+          const map = new Map<string, SchemaChange[]>();
+          for (const row of rows) {
+            if (!row.proposalId) continue;
+            const list = map.get(row.proposalId) ?? [];
+            list.push(row);
+            map.set(row.proposalId, list);
+          }
+          return proposalIds.map((id) => map.get(id) ?? []);
+        },
+      ),
+
+      reviewsByProposalId: new DataLoader<string, ProposalReview[]>(
+        async (proposalIds) => {
+          const rows = await this.prisma.proposalReview.findMany({
+            where: { proposalId: { in: [...new Set(proposalIds)] } },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          });
+          const map = new Map<string, ProposalReview[]>();
+          for (const row of rows) {
+            const list = map.get(row.proposalId) ?? [];
+            list.push(row);
+            map.set(row.proposalId, list);
+          }
+          return proposalIds.map((id) => map.get(id) ?? []);
         },
       ),
     };
