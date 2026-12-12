@@ -29,6 +29,8 @@ import { ApiKeysModule } from "./modules/api-keys/api-keys.module";
 import { ProjectsModule } from "./modules/projects/projects.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
+import { RegistryModule } from "./modules/registry/registry.module";
+import { ProposalsModule } from "./modules/proposals/proposals.module";
 
 registerGraphQLEnums();
 
@@ -58,6 +60,8 @@ const enableSandbox =
     OrganizationsModule,
     ApiKeysModule,
     ProjectsModule,
+    RegistryModule,
+    ProposalsModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [GraphqlSupportModule, AuthModule],
