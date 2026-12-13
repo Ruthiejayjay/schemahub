@@ -29,6 +29,8 @@ import { ApiKeysModule } from "./modules/api-keys/api-keys.module";
 import { ProjectsModule } from "./modules/projects/projects.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
+import { RegistryModule } from "./modules/registry/registry.module";
+import { ProposalsModule } from "./modules/proposals/proposals.module";
 
 registerGraphQLEnums();
 
@@ -44,8 +46,18 @@ const enableSandbox =
     }),
     LoggerModule.forRoot({
       pinoHttp: {
+        level:
+          process.env.NODE_ENV === "test"
+            ? "silent"
+            : (process.env.LOG_LEVEL ?? "info"),
+        redact: [
+          "req.headers.authorization",
+          "req.headers.cookie",
+          'res.headers["set-cookie"]',
+        ],
         transport:
-          process.env.NODE_ENV !== "production"
+          process.env.NODE_ENV !== "production" &&
+          process.env.NODE_ENV !== "test"
             ? { target: "pino-pretty", options: { singleLine: true } }
             : undefined,
       },
@@ -58,6 +70,8 @@ const enableSandbox =
     OrganizationsModule,
     ApiKeysModule,
     ProjectsModule,
+    RegistryModule,
+    ProposalsModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [GraphqlSupportModule, AuthModule],
