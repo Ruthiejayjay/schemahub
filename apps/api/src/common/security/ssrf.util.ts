@@ -1,6 +1,6 @@
-import { lookup as dnsLookup } from 'node:dns/promises';
-import type { LookupAddress } from 'node:dns';
-import { isIP } from 'node:net';
+import { lookup as dnsLookup } from "node:dns/promises";
+import type { LookupAddress } from "node:dns";
+import { isIP } from "node:net";
 
 export interface SsrfValidationOptions {
   /** Allow plain http:// targets (e.g. local dev or integration tests). Defaults to false. */
@@ -27,18 +27,22 @@ export type SsrfValidationResult =
     }
   | {
       ok: false;
-      errorCode: 'INVALID_URL' | 'DISALLOWED_PROTOCOL' | 'DNS_RESOLUTION_FAILED' | 'SSRF_BLOCKED';
+      errorCode:
+        | "INVALID_URL"
+        | "DISALLOWED_PROTOCOL"
+        | "DNS_RESOLUTION_FAILED"
+        | "SSRF_BLOCKED";
       reason: string;
       blockedIp?: string;
     };
 
-const SIMULATOR_SINK_PREFIX = '/api/v1/simulator/webhook-sink/';
+const SIMULATOR_SINK_PREFIX = "/api/v1/simulator/webhook-sink/";
 
 /**
  * Convert a dotted-quad IPv4 string to an unsigned 32-bit integer.
  */
 function ipv4ToUint32(ip: string): number | null {
-  const parts = ip.split('.');
+  const parts = ip.split(".");
   if (parts.length !== 4) return null;
   let value = 0;
   for (const part of parts) {
@@ -62,20 +66,20 @@ export function isBlockedIpv4(ip: string): boolean {
   if (ipUint === null) return true;
 
   return (
-    inIpv4Cidr(ipUint, '0.0.0.0', 8) || // Current network / unspecified
-    inIpv4Cidr(ipUint, '10.0.0.0', 8) || // RFC1918
-    inIpv4Cidr(ipUint, '100.64.0.0', 10) || // CGNAT (RFC6598)
-    inIpv4Cidr(ipUint, '127.0.0.0', 8) || // Loopback
-    inIpv4Cidr(ipUint, '169.254.0.0', 16) || // Link-local & cloud metadata
-    inIpv4Cidr(ipUint, '172.16.0.0', 12) || // RFC1918
-    inIpv4Cidr(ipUint, '192.0.0.0', 24) || // IETF protocol assignments
-    inIpv4Cidr(ipUint, '192.0.2.0', 24) || // TEST-NET-1
-    inIpv4Cidr(ipUint, '192.168.0.0', 16) || // RFC1918
-    inIpv4Cidr(ipUint, '198.18.0.0', 15) || // Benchmarking
-    inIpv4Cidr(ipUint, '198.51.100.0', 24) || // TEST-NET-2
-    inIpv4Cidr(ipUint, '203.0.113.0', 24) || // TEST-NET-3
-    inIpv4Cidr(ipUint, '224.0.0.0', 4) || // Multicast
-    inIpv4Cidr(ipUint, '240.0.0.0', 4) // Reserved + broadcast (255.255.255.255)
+    inIpv4Cidr(ipUint, "0.0.0.0", 8) || // Current network / unspecified
+    inIpv4Cidr(ipUint, "10.0.0.0", 8) || // RFC1918
+    inIpv4Cidr(ipUint, "100.64.0.0", 10) || // CGNAT (RFC6598)
+    inIpv4Cidr(ipUint, "127.0.0.0", 8) || // Loopback
+    inIpv4Cidr(ipUint, "169.254.0.0", 16) || // Link-local & cloud metadata
+    inIpv4Cidr(ipUint, "172.16.0.0", 12) || // RFC1918
+    inIpv4Cidr(ipUint, "192.0.0.0", 24) || // IETF protocol assignments
+    inIpv4Cidr(ipUint, "192.0.2.0", 24) || // TEST-NET-1
+    inIpv4Cidr(ipUint, "192.168.0.0", 16) || // RFC1918
+    inIpv4Cidr(ipUint, "198.18.0.0", 15) || // Benchmarking
+    inIpv4Cidr(ipUint, "198.51.100.0", 24) || // TEST-NET-2
+    inIpv4Cidr(ipUint, "203.0.113.0", 24) || // TEST-NET-3
+    inIpv4Cidr(ipUint, "224.0.0.0", 4) || // Multicast
+    inIpv4Cidr(ipUint, "240.0.0.0", 4) // Reserved + broadcast (255.255.255.255)
   );
 }
 
@@ -84,19 +88,19 @@ export function isBlockedIpv4(ip: string): boolean {
  */
 function parseIpv6Groups(rawIp: string): number[] | null {
   // Strip zone index (e.g. fe80::1%en0)
-  const ip = rawIp.split('%')[0].toLowerCase();
+  const ip = rawIp.split("%")[0].toLowerCase();
 
-  const doubleColonParts = ip.split('::');
+  const doubleColonParts = ip.split("::");
   if (doubleColonParts.length > 2) return null;
 
   const parseSegmentList = (segment: string): number[] | null => {
     if (!segment) return [];
-    const tokens = segment.split(':');
+    const tokens = segment.split(":");
     const groups: number[] = [];
 
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token.includes('.')) {
+      if (token.includes(".")) {
         // Embedded IPv4 is only valid as the final token
         if (i !== tokens.length - 1) return null;
         const v4 = ipv4ToUint32(token);
@@ -132,7 +136,13 @@ export function isBlockedIpv6(ip: string): boolean {
 
   // ::/128 (unspecified) and ::1/128 (loopback)
   const firstSevenZero =
-    g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 && g6 === 0;
+    g0 === 0 &&
+    g1 === 0 &&
+    g2 === 0 &&
+    g3 === 0 &&
+    g4 === 0 &&
+    g5 === 0 &&
+    g6 === 0;
   if (firstSevenZero && (g7 === 0 || g7 === 1)) return true;
 
   // ::ffff:0:0/96 (IPv4-mapped IPv6) -> check underlying IPv4
@@ -170,7 +180,7 @@ export function isBlockedIpv6(ip: string): boolean {
 }
 
 export function isBlockedIpAddress(ip: string): boolean {
-  const version = isIP(ip.split('%')[0]);
+  const version = isIP(ip.split("%")[0]);
   if (version === 4) return isBlockedIpv4(ip);
   if (version === 6) return isBlockedIpv6(ip);
   return true;
@@ -209,39 +219,39 @@ export async function validateWebhookTargetUrl(
   } catch {
     return {
       ok: false,
-      errorCode: 'INVALID_URL',
-      reason: 'Webhook URL must be a valid absolute URL',
+      errorCode: "INVALID_URL",
+      reason: "Webhook URL must be a valid absolute URL",
     };
   }
 
   if (url.username || url.password) {
     return {
       ok: false,
-      errorCode: 'INVALID_URL',
-      reason: 'Webhook URL must not contain embedded credentials',
+      errorCode: "INVALID_URL",
+      reason: "Webhook URL must not contain embedded credentials",
     };
   }
 
   const isSimulator = isSimulatorAllowlistedUrl(url, options);
   const allowHttp = options.allowHttp === true || isSimulator;
 
-  if (url.protocol !== 'https:' && !(allowHttp && url.protocol === 'http:')) {
+  if (url.protocol !== "https:" && !(allowHttp && url.protocol === "http:")) {
     return {
       ok: false,
-      errorCode: 'DISALLOWED_PROTOCOL',
+      errorCode: "DISALLOWED_PROTOCOL",
       reason: allowHttp
-        ? 'Webhook URL must use https:// or http://'
-        : 'Webhook URL must use https://',
+        ? "Webhook URL must use https:// or http://"
+        : "Webhook URL must use https://",
     };
   }
 
   // Node URL.hostname keeps brackets around IPv6 literals (e.g. "[::1]")
-  const hostname = url.hostname.replace(/^\[|\]$/g, '');
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
   if (!hostname) {
     return {
       ok: false,
-      errorCode: 'INVALID_URL',
-      reason: 'Webhook URL is missing a hostname',
+      errorCode: "INVALID_URL",
+      reason: "Webhook URL is missing a hostname",
     };
   }
 
@@ -262,13 +272,16 @@ export async function validateWebhookTargetUrl(
   } else {
     const resolver = options.lookupFn ?? dnsLookup;
     try {
-      addresses = await resolver(hostname, { all: true, verbatim: true });
+      const resolved = options.lookupFn
+        ? await options.lookupFn(hostname, { all: true, verbatim: true })
+        : await dnsLookup(hostname, { all: true, verbatim: true });
+      addresses = Array.isArray(resolved) ? resolved : [resolved];
     } catch (err) {
       return {
         ok: false,
-        errorCode: 'DNS_RESOLUTION_FAILED',
+        errorCode: "DNS_RESOLUTION_FAILED",
         reason: `Failed to resolve hostname "${hostname}": ${
-          err instanceof Error ? err.message : 'unknown DNS error'
+          err instanceof Error ? err.message : "unknown DNS error"
         }`,
       };
     }
@@ -276,7 +289,7 @@ export async function validateWebhookTargetUrl(
     if (!addresses || addresses.length === 0) {
       return {
         ok: false,
-        errorCode: 'DNS_RESOLUTION_FAILED',
+        errorCode: "DNS_RESOLUTION_FAILED",
         reason: `Hostname "${hostname}" did not resolve to any IP addresses`,
       };
     }
@@ -287,7 +300,7 @@ export async function validateWebhookTargetUrl(
       if (isBlockedIpAddress(entry.address)) {
         return {
           ok: false,
-          errorCode: 'SSRF_BLOCKED',
+          errorCode: "SSRF_BLOCKED",
           reason: `Resolved IP "${entry.address}" is in a blocked private, loopback, or metadata range`,
           blockedIp: entry.address,
         };
