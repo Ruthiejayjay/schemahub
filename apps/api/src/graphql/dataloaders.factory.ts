@@ -13,6 +13,7 @@ import {
 } from "@prisma/client";
 import DataLoader from "dataloader";
 import { PrismaService } from "../prisma/prisma.service";
+import { WebhookDeliveryAttempt, WebhookEndpoint } from "@prisma/client";
 
 export interface VersionChangeCounts {
   breaking: number;
@@ -36,6 +37,8 @@ export interface DataLoaders {
   changesByVersionId: DataLoader<string, SchemaChange[]>;
   changesByProposalId: DataLoader<string, SchemaChange[]>;
   reviewsByProposalId: DataLoader<string, ProposalReview[]>;
+  webhookEndpointById: DataLoader<string, WebhookEndpoint | null>;
+  attemptsByDeliveryId: DataLoader<string, WebhookDeliveryAttempt[]>;
 }
 
 export function orgUserKey(organizationId: string, userId: string): string {
@@ -246,6 +249,32 @@ export class DataLoaderFactory {
             map.set(row.proposalId, list);
           }
           return proposalIds.map((id) => map.get(id) ?? []);
+        },
+      ),
+
+      webhookEndpointById: new DataLoader<string, WebhookEndpoint | null>(
+        async (ids) => {
+          const rows = await this.prisma.webhookEndpoint.findMany({
+            where: { id: { in: [...new Set(ids)] } },
+          });
+          const map = new Map(rows.map((e) => [e.id, e]));
+          return ids.map((id) => map.get(id) ?? null);
+        },
+      ),
+
+      attemptsByDeliveryId: new DataLoader<string, WebhookDeliveryAttempt[]>(
+        async (deliveryIds) => {
+          const rows = await this.prisma.webhookDeliveryAttempt.findMany({
+            where: { deliveryId: { in: [...new Set(deliveryIds)] } },
+            orderBy: [{ attemptNumber: "asc" }, { id: "asc" }],
+          });
+          const map = new Map<string, WebhookDeliveryAttempt[]>();
+          for (const row of rows) {
+            const list = map.get(row.deliveryId) ?? [];
+            list.push(row);
+            map.set(row.deliveryId, list);
+          }
+          return deliveryIds.map((id) => map.get(id) ?? []);
         },
       ),
     };

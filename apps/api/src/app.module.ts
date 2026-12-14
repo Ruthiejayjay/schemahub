@@ -32,6 +32,7 @@ import { RedisModule } from "./redis/redis.module";
 import { RegistryModule } from "./modules/registry/registry.module";
 import { ProposalsModule } from "./modules/proposals/proposals.module";
 import { DomainError } from "./common/errors/domain.error";
+import { WebhooksModule } from "./modules/webhooks/webhooks.module";
 
 registerGraphQLEnums();
 
@@ -73,6 +74,7 @@ const enableSandbox =
     ProjectsModule,
     RegistryModule,
     ProposalsModule,
+    WebhooksModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [GraphqlSupportModule, AuthModule],
