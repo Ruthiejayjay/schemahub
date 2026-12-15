@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   OrgRole,
   Prisma,
@@ -19,10 +19,14 @@ import {
 import { assertUuid, parseWithZod } from '../../common/validation/zod.util';
 import type { DataLoaders } from '../../graphql/dataloaders.factory';
 import { PrismaService } from '../../prisma/prisma.service';
+import { PUBSUB_CHANNELS } from '../../redis/pubsub.channels';
+import { PubSubService } from '../../redis/pubsub.service';
 import { AuditService } from '../audit/audit.service';
 import { AuthorizationService } from '../auth/authorization.service';
 import { normalizeGovernancePolicy } from '../projects/governance-policy.util';
 import { RegistryService } from '../registry/registry.service';
+import type { WebhookEventType } from '../webhooks/webhook-events';
+import { WebhookQueueService } from '../webhooks/webhook-queue.service';
 import {
   evaluatePolicyGate,
   getAdapterOrThrow,
@@ -167,12 +171,88 @@ function toProposalChangeRows(
 
 @Injectable()
 export class ProposalsService {
+  private readonly logger = new Logger(ProposalsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly authorizationService: AuthorizationService,
     private readonly registryService: RegistryService,
+    private readonly pubSubService: PubSubService,
+    private readonly webhookQueueService: WebhookQueueService,
   ) {}
+
+  private async emitProposalEvents(
+    proposal: SchemaProposal,
+    webhookEvent: WebhookEventType,
+    extraPayload: Record<string, unknown> = {},
+    breakingChanges?: SchemaChangeRecord[],
+  ): Promise<void> {
+    try {
+      await this.pubSubService.publish(
+        PUBSUB_CHANNELS.proposalUpdated(proposal.projectId),
+        proposal,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Failed to publish proposalUpdated for proposal ${proposal.id}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    const basePayload = {
+      proposalId: proposal.id,
+      proposalNumber: proposal.proposalNumber,
+      title: proposal.title,
+      status: proposal.status,
+      authorId: proposal.authorId,
+      baseVersionId: proposal.baseVersionId,
+      mergedVersionId: proposal.mergedVersionId,
+      summary: {
+        breaking: proposal.breakingCount,
+        dangerous: proposal.dangerousCount,
+        safe: proposal.safeCount,
+      },
+      ...extraPayload,
+    };
+
+    try {
+      await this.webhookQueueService.dispatchEvent({
+        projectId: proposal.projectId,
+        eventType: webhookEvent,
+        payload: basePayload,
+      });
+
+      if (
+        webhookEvent === 'proposal.opened' &&
+        proposal.breakingCount > 0 &&
+        breakingChanges
+      ) {
+        await this.webhookQueueService.dispatchEvent({
+          projectId: proposal.projectId,
+          eventType: 'schema.breaking_detected',
+          payload: {
+            ...basePayload,
+            source: 'PROPOSAL_OPENED',
+            breakingChanges: breakingChanges
+              .filter((c) => c.criticality === 'BREAKING')
+              .map((c) => ({
+                code: c.code,
+                path: c.path,
+                message: c.message,
+              })),
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Failed to dispatch ${webhookEvent} webhook for proposal ${proposal.id}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
 
   async listByProject(
     projectId: string,
@@ -274,7 +354,7 @@ export class ProposalsService {
       parsed.candidateSdl,
     );
 
-    return this.prisma.$transaction(async (tx) => {
+    const { proposal, changes } = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid FOR UPDATE`;
 
       const project = await tx.project.findUnique({
@@ -360,8 +440,11 @@ export class ProposalsService {
         tx,
       );
 
-      return proposal;
+      return { proposal, changes };
     });
+
+    await this.emitProposalEvents(proposal, 'proposal.opened', {}, changes);
+    return proposal;
   }
 
   async review(
@@ -501,6 +584,17 @@ export class ProposalsService {
     loaders?.projectById.clear(preProject.id);
     loaders?.proposalById.clear(proposalId);
     loaders?.reviewsByProposalId.clear(proposalId);
+
+    const webhookEvent: WebhookEventType =
+      parsed.decision === ReviewDecision.REJECTED
+        ? 'proposal.rejected'
+        : 'proposal.updated';
+
+    await this.emitProposalEvents(result.proposal, webhookEvent, {
+      reviewId: result.review.id,
+      decision: parsed.decision,
+      reviewerId: actorUserId,
+    });
     return result;
   }
 
@@ -652,6 +746,11 @@ export class ProposalsService {
     loaders?.projectById.clear(preProject.id);
     loaders?.proposalById.clear(proposalId);
     loaders?.changesByProposalId.clear(proposalId);
+
+    await this.emitProposalEvents(updatedProposal, 'proposal.updated', {
+      action: 'rebased',
+      actorUserId,
+    });
     return updatedProposal;
   }
 
@@ -799,14 +898,28 @@ export class ProposalsService {
 
       return {
         proposal: mergedProposal,
-        version: published.version,
+        published,
       };
     });
 
     loaders?.projectById.clear(preProject.id);
     loaders?.proposalById.clear(proposalId);
     loaders?.reviewsByProposalId.clear(proposalId);
-    return result;
+
+    await this.emitProposalEvents(result.proposal, 'proposal.merged', {
+      mergedByUserId: actorUserId,
+      versionNumber: result.published.version.versionNumber,
+    });
+    await this.registryService.emitSchemaPublishedEvents(result.published, {
+      overrideApproved: true,
+      fromProposalId: result.proposal.id,
+      source: 'PROPOSAL_MERGE',
+    });
+
+    return {
+      proposal: result.proposal,
+      version: result.published.version,
+    };
   }
 
   async close(
@@ -885,6 +998,11 @@ export class ProposalsService {
 
     loaders?.projectById.clear(project.id);
     loaders?.proposalById.clear(proposalId);
+
+    await this.emitProposalEvents(closedProposal, 'proposal.updated', {
+      action: 'closed',
+      closedByUserId: actorUserId,
+    });
     return closedProposal;
   }
 }

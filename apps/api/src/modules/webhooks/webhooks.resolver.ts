@@ -9,6 +9,7 @@ import {
   Query,
   ResolveField,
   Resolver,
+  Subscription,
 } from '@nestjs/graphql';
 import {
   DeliveryStatus,
@@ -20,6 +21,9 @@ import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import { WebhookEventTypeEnum } from '../../graphql/enums';
 import type { GqlContext } from '../../graphql/gql-context.type';
+import { PUBSUB_CHANNELS } from '../../redis/pubsub.channels';
+import { PubSubService } from '../../redis/pubsub.service';
+import { AuthorizationService } from '../auth/authorization.service';
 import { GqlAuthGuard } from '../auth/gql-auth.guard';
 import { OrgRoleGuard, RequireOrgRole } from '../auth/org-role.guard';
 import { normalizeWebhookEvents } from './webhook-events';
@@ -37,7 +41,11 @@ import { WebhooksService } from './webhooks.service';
 
 @Resolver(() => WebhookEndpointModel)
 export class WebhooksResolver {
-  constructor(private readonly webhooksService: WebhooksService) {}
+  constructor(
+    private readonly webhooksService: WebhooksService,
+    private readonly authorizationService: AuthorizationService,
+    private readonly pubSubService: PubSubService,
+  ) {}
 
   @UseGuards(GqlAuthGuard, OrgRoleGuard)
   @RequireOrgRole(OrgRole.VIEWER)
@@ -134,6 +142,26 @@ export class WebhooksResolver {
     @Context() ctx: GqlContext,
   ): Promise<WebhookDeliveryModel> {
     return this.webhooksService.replayDelivery(user.id, deliveryId, ctx.loaders);
+  }
+
+  @Subscription(() => WebhookDeliveryModel, {
+    resolve: (payload: WebhookDelivery, _args, ctx: GqlContext) => {
+      ctx.loaders.webhookEndpointById.clear(payload.webhookEndpointId);
+      ctx.loaders.attemptsByDeliveryId.clear(payload.id);
+      return payload;
+    },
+  })
+  async webhookDeliveryUpdated(
+    @Args('projectId', { type: () => ID }) projectId: string,
+    @Context() ctx: GqlContext,
+  ): Promise<AsyncIterableIterator<WebhookDelivery>> {
+    await this.authorizationService.requireProjectSubscriptionAccess(
+      ctx.user ?? ctx.req?.user,
+      projectId,
+    );
+    return this.pubSubService.subscribe<WebhookDelivery>(
+      PUBSUB_CHANNELS.webhookDeliveryUpdated(projectId),
+    );
   }
 
   @ResolveField(() => [WebhookEventTypeEnum])

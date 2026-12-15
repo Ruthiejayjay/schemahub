@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { RegistryModule } from '../registry/registry.module';
+import { WebhooksModule } from '../webhooks/webhooks.module';
 import {
   ProjectProposalsResolver,
   ProposalReviewsResolver,
@@ -8,7 +9,7 @@ import {
 import { ProposalsService } from './proposals.service';
 
 @Module({
-  imports: [RegistryModule],
+  imports: [RegistryModule, WebhooksModule],
   providers: [
     ProposalsService,
     ProposalsResolver,
