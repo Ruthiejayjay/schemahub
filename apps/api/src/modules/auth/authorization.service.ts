@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { OrgRole, Project } from '@prisma/client';
-import { hasRequiredOrgRole } from '../../common/auth/auth.types';
-import { DomainError } from '../../common/errors/domain.error';
-import { assertUuid } from '../../common/validation/zod.util';
-import { DataLoaders, orgUserKey } from '../../graphql/dataloaders.factory';
-import { PrismaService } from '../../prisma/prisma.service';
+import { Injectable } from "@nestjs/common";
+import { OrgRole, Project } from "@prisma/client";
+import { hasRequiredOrgRole } from "../../common/auth/auth.types";
+import { DomainError } from "../../common/errors/domain.error";
+import { assertUuid } from "../../common/validation/zod.util";
+import { DataLoaders, orgUserKey } from "../../graphql/dataloaders.factory";
+import { PrismaService } from "../../prisma/prisma.service";
 
 @Injectable()
 export class AuthorizationService {
@@ -15,8 +15,8 @@ export class AuthorizationService {
     organizationId: string,
     loaders?: DataLoaders,
   ): Promise<OrgRole | null> {
-    assertUuid(userId, 'userId');
-    assertUuid(organizationId, 'organizationId');
+    assertUuid(userId, "userId");
+    assertUuid(organizationId, "organizationId");
 
     if (loaders) {
       return loaders.memberRoleByOrgAndUser.load(
@@ -40,13 +40,13 @@ export class AuthorizationService {
     const role = await this.getOrgRole(userId, organizationId, loaders);
     if (!role) {
       throw new DomainError(
-        'FORBIDDEN',
-        'You do not have access to this organization',
+        "FORBIDDEN",
+        "You do not have access to this organization",
       );
     }
     if (!hasRequiredOrgRole(role, minRole)) {
       throw new DomainError(
-        'FORBIDDEN',
+        "FORBIDDEN",
         `Requires ${minRole} role or higher in this organization`,
         { requiredRole: minRole, actualRole: role },
       );
@@ -60,14 +60,14 @@ export class AuthorizationService {
     minRole: OrgRole,
     loaders?: DataLoaders,
   ): Promise<{ project: Project; role: OrgRole }> {
-    assertUuid(projectId, 'projectId');
+    assertUuid(projectId, "projectId");
 
     const project = loaders
       ? await loaders.projectById.load(projectId)
       : await this.prisma.project.findUnique({ where: { id: projectId } });
 
     if (!project) {
-      throw new DomainError('NOT_FOUND', 'Project not found');
+      throw new DomainError("NOT_FOUND", "Project not found");
     }
 
     const role = await this.requireOrgRole(
@@ -78,5 +78,18 @@ export class AuthorizationService {
     );
 
     return { project, role };
+  }
+
+  async requireProjectSubscriptionAccess(
+    user: { id: string } | undefined,
+    projectId: string,
+  ): Promise<{ project: Project; role: OrgRole }> {
+    if (!user) {
+      throw new DomainError(
+        "UNAUTHENTICATED",
+        "Authentication required for subscriptions",
+      );
+    }
+    return this.requireProjectRole(user.id, projectId, OrgRole.VIEWER);
   }
 }

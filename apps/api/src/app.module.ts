@@ -31,6 +31,7 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
 import { RegistryModule } from "./modules/registry/registry.module";
 import { ProposalsModule } from "./modules/proposals/proposals.module";
+import { WebhooksModule } from "./modules/webhooks/webhooks.module";
 
 registerGraphQLEnums();
 
@@ -72,13 +73,14 @@ const enableSandbox =
     ProjectsModule,
     RegistryModule,
     ProposalsModule,
+    WebhooksModule,
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [GraphqlSupportModule, AuthModule],
       inject: [DataLoaderFactory, AuthService],
       useFactory: (
         dataLoaderFactory: DataLoaderFactory,
-        authService: AuthService
+        authService: AuthService,
       ) => ({
         autoSchemaFile:
           process.env.NODE_ENV === "production"
@@ -105,10 +107,15 @@ const enableSandbox =
                 params?.Authorization) as string | undefined;
               const token = authService.extractBearerToken(rawAuth);
               if (!token) {
-                return;
+                return false;
               }
-              const user = await authService.verifyAccessToken(token);
-              (ctx.extra as Record<string, unknown>).user = user;
+              try {
+                const user = await authService.verifyAccessToken(token);
+                (ctx.extra as Record<string, unknown>).user = user;
+                return true;
+              } catch {
+                return false;
+              }
             },
           },
         },
@@ -116,15 +123,18 @@ const enableSandbox =
           req,
           res,
           extra,
+          connectionParams,
         }: {
           req: Request & { user?: AuthUser };
           res: Response;
           extra?: { user?: AuthUser };
+          connectionParams?: Record<string, unknown>;
         }) => ({
           req,
           res,
           loaders: dataLoaderFactory.createLoaders(),
           user: extra?.user,
+          connectionParams,
         }),
       }),
     }),

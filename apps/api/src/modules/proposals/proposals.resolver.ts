@@ -9,12 +9,16 @@ import {
   Query,
   ResolveField,
   Resolver,
+  Subscription,
 } from '@nestjs/graphql';
 import { OrgRole, ProposalStatus, SchemaProposal } from '@prisma/client';
 import type { AuthUser } from '../../common/auth/auth.types';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import type { GqlContext } from '../../graphql/gql-context.type';
+import { PUBSUB_CHANNELS } from '../../redis/pubsub.channels';
+import { PubSubService } from '../../redis/pubsub.service';
 import { UserModel } from '../auth/auth.models';
+import { AuthorizationService } from '../auth/authorization.service';
 import { GqlAuthGuard } from '../auth/gql-auth.guard';
 import { OrgRoleGuard, RequireOrgRole } from '../auth/org-role.guard';
 import { ProjectModel } from '../projects/projects.models';
@@ -40,7 +44,11 @@ import { ProposalsService } from './proposals.service';
 
 @Resolver(() => SchemaProposalModel)
 export class ProposalsResolver {
-  constructor(private readonly proposalsService: ProposalsService) {}
+  constructor(
+    private readonly proposalsService: ProposalsService,
+    private readonly authorizationService: AuthorizationService,
+    private readonly pubSubService: PubSubService,
+  ) {}
 
   @UseGuards(GqlAuthGuard, OrgRoleGuard)
   @RequireOrgRole(OrgRole.VIEWER)
@@ -145,6 +153,28 @@ export class ProposalsResolver {
     @Context() ctx: GqlContext,
   ): Promise<SchemaProposalModel> {
     return this.proposalsService.close(user.id, proposalId, ctx.loaders);
+  }
+
+  @Subscription(() => SchemaProposalModel, {
+    resolve: (payload: SchemaProposal, _args, ctx: GqlContext) => {
+      ctx.loaders.projectById.clear(payload.projectId);
+      ctx.loaders.proposalById.clear(payload.id);
+      ctx.loaders.changesByProposalId.clear(payload.id);
+      ctx.loaders.reviewsByProposalId.clear(payload.id);
+      return payload;
+    },
+  })
+  async proposalUpdated(
+    @Args('projectId', { type: () => ID }) projectId: string,
+    @Context() ctx: GqlContext,
+  ): Promise<AsyncIterableIterator<SchemaProposal>> {
+    await this.authorizationService.requireProjectSubscriptionAccess(
+      ctx.user ?? ctx.req?.user,
+      projectId,
+    );
+    return this.pubSubService.subscribe<SchemaProposal>(
+      PUBSUB_CHANNELS.proposalUpdated(projectId),
+    );
   }
 
   @ResolveField(() => UserModel, { nullable: true })

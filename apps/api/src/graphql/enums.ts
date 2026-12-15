@@ -58,6 +58,10 @@ export function registerGraphQLEnums(): void {
     name: "LintSeverity",
     description: "Severity level for a schema lint diagnostic",
   });
+  registerEnumType(WebhookEventTypeEnum, {
+    name: "WebhookEventType",
+    description: "Event types a webhook endpoint can subscribe to",
+  });
 }
 
 function parseJsonLiteral(
@@ -97,3 +101,12 @@ export const GraphQLJSONObject = new GraphQLScalarType({
   parseValue: (value: unknown) => value,
   parseLiteral: (ast: ValueNode, variables) => parseJsonLiteral(ast, variables),
 });
+
+export enum WebhookEventTypeEnum {
+  SCHEMA_PUBLISHED = "schema.published",
+  SCHEMA_BREAKING_DETECTED = "schema.breaking_detected",
+  PROPOSAL_OPENED = "proposal.opened",
+  PROPOSAL_UPDATED = "proposal.updated",
+  PROPOSAL_MERGED = "proposal.merged",
+  PROPOSAL_REJECTED = "proposal.rejected",
+}

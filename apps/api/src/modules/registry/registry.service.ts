@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { OrgRole, Prisma, Project, SchemaVersion } from "@prisma/client";
 import type { DocTree, SchemaChangeRecord } from "@schemahub/schema-engine";
 import { z } from "zod";
@@ -33,6 +33,9 @@ import {
   type NormalizedLintDiagnostic,
   summarizeChanges,
 } from "./registry.util";
+import { WebhookQueueService } from "../webhooks/webhook-queue.service";
+import { PubSubService } from "../../redis/pubsub.service";
+import { PUBSUB_CHANNELS } from "../../redis/pubsub.channels";
 
 const sdlStringSchema = z
   .string()
@@ -88,11 +91,92 @@ export interface PublishVersionResult {
 
 @Injectable()
 export class RegistryService {
+  private readonly logger = new Logger(RegistryService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly authorizationService: AuthorizationService,
+    private readonly pubSubService: PubSubService,
+    private readonly webhookQueueService: WebhookQueueService,
   ) {}
+
+    /**
+   * Emits real-time GraphQL subscription and outbound webhooks for a newly
+   * published schema version. Call strictly AFTER the DB transaction commits.
+   */
+  async emitSchemaPublishedEvents(
+    result: PublishVersionResult,
+    meta: {
+      overrideApproved?: boolean;
+      fromProposalId?: string | null;
+      source?: "USER" | "API_KEY" | "PROPOSAL_MERGE";
+    } = {},
+  ): Promise<void> {
+    const { version, changes } = result;
+
+    try {
+      await this.pubSubService.publish(
+        PUBSUB_CHANNELS.schemaPublished(version.projectId),
+        version,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Failed to publish schemaPublished for version ${version.id}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    const basePayload = {
+      versionId: version.id,
+      versionNumber: version.versionNumber,
+      sdlHash: version.sdlHash,
+      commitMessage: version.commitMessage,
+      gitSha: version.gitSha,
+      publishedByUserId: version.publishedByUserId,
+      publishedByApiKeyId: version.publishedByApiKeyId,
+      fromProposalId: meta.fromProposalId ?? null,
+      overrideApproved: Boolean(meta.overrideApproved),
+      source: meta.source ?? "USER",
+      summary: {
+        breaking: version.breakingCount,
+        dangerous: version.dangerousCount,
+        safe: version.safeCount,
+      },
+      createdAt: version.createdAt.toISOString(),
+    };
+
+    try {
+      await this.webhookQueueService.dispatchEvent({
+        projectId: version.projectId,
+        eventType: "schema.published",
+        payload: basePayload,
+      });
+
+      if (version.breakingCount > 0) {
+        await this.webhookQueueService.dispatchEvent({
+          projectId: version.projectId,
+          eventType: "schema.breaking_detected",
+          payload: {
+            ...basePayload,
+            breakingChanges: changes
+              .filter((c) => c.criticality === "BREAKING")
+              .map((c) => ({
+                code: c.code,
+                path: c.path,
+                message: c.message,
+              })),
+          },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Failed to dispatch schema webhooks for version ${version.id}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
 
   async validateAndCanonicalize(
     projectFormat: Project["schemaFormat"],
@@ -236,6 +320,10 @@ export class RegistryService {
     );
 
     loaders?.projectById.clear(project.id);
+    await this.emitSchemaPublishedEvents(result, {
+      overrideApproved: Boolean(parsed.overrideBreaking),
+      source: "USER",
+    });
     return result.version;
   }
 
@@ -266,7 +354,7 @@ export class RegistryService {
       parsed.sdl,
     );
 
-    return this.prisma.$transaction(async (tx) =>
+    const result = await this.prisma.$transaction(async (tx) =>
       this.publishVersionInTx(tx, {
         projectId: project.id,
         sdl: parsed.sdl,
@@ -277,6 +365,12 @@ export class RegistryService {
         overrideApproved: false,
       }),
     );
+
+    await this.emitSchemaPublishedEvents(result, {
+      overrideApproved: false,
+      source: "API_KEY",
+    });
+    return result;
   }
 
   /**
