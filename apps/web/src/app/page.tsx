@@ -1,32 +1,99 @@
-import { listSupportedFormats } from '@schemahub/schema-engine';
+import { listSupportedFormats } from "@schemahub/schema-engine";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import {
+  AstChangeRow,
+  Button,
+  Panel,
+  PanelBody,
+  PanelHeader,
+  StatusTag,
+  type AstChangeItem,
+} from "@/components/ui";
+
+const SAMPLE_CHANGES: AstChangeItem[] = [
+  {
+    criticality: "BREAKING",
+    code: "FIELD_REMOVED",
+    path: "Payment.amountCents",
+    message: "Field amountCents was removed from object type Payment.",
+  },
+  {
+    criticality: "DANGEROUS",
+    code: "ENUM_VALUE_ADDED",
+    path: "OrderStatus.REFUNDED",
+    message: "Enum value REFUNDED was added to OrderStatus.",
+  },
+  {
+    criticality: "SAFE",
+    code: "FIELD_ADDED",
+    path: "Customer.nickname",
+    message: "Nullable field nickname: String was added to Customer.",
+  },
+];
 
 export default function HomePage() {
   const formats = listSupportedFormats();
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-8">
-      <div className="max-w-lg w-full rounded-xl bg-card border border-border p-8 space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-brand flex items-center justify-center text-white font-bold text-sm">
-            SH
+    <main className="min-h-screen bg-canvas p-8">
+      <div className="mx-auto max-w-2xl space-y-6">
+        <div className="flex items-center justify-between border-b border-border pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-brand font-mono text-xs font-bold text-white">
+              SH
+            </div>
+            <div>
+              <h1 className="text-[20px] font-semibold tracking-tight text-foreground">
+                SchemaHub Design Tokens
+              </h1>
+              <p className="font-mono text-[11px] text-muted">
+                Formats: {formats.join(", ")}
+              </p>
+            </div>
           </div>
-          <h1 className="text-xl font-bold tracking-tight">SchemaHub</h1>
-          <span className="ml-auto px-2.5 py-0.5 rounded-full text-xs font-mono bg-safe-bg text-safe border border-safe/40">
-            scaffold ready
-          </span>
+          <ThemeToggle showLabel />
         </div>
-
-        <p className="text-sm text-secondary leading-relaxed">
-          GraphQL Schema Registry, AST Breaking-Change Gate &amp; Auto-Generated
-          API Documentation workspace.
-        </p>
-
-        <div className="rounded-lg bg-subtle border border-border p-4 text-xs font-mono space-y-1.5">
-          <div className="text-muted uppercase tracking-wider">
-            Registered Schema Adapters
+        <Panel>
+          <PanelHeader
+            eyebrow="Controls & Tags"
+            title="Primary Actions and Status Palette"
+            actions={
+              <StatusTag variant="safe" dot>
+                v14 live
+              </StatusTag>
+            }
+          />
+          <PanelBody className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary">Publish Version</Button>
+              <Button variant="secondary">Open Proposal</Button>
+              <Button variant="ghost">Cancel</Button>
+              <Button variant="danger">Revoke Key</Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusTag variant="breaking">BREAKING</StatusTag>
+              <StatusTag variant="dangerous">STALE</StatusTag>
+              <StatusTag variant="safe">SUCCEEDED</StatusTag>
+              <StatusTag variant="brand">ADMIN</StatusTag>
+              <StatusTag variant="neutral">GRAPHQL_SDL</StatusTag>
+            </div>
+          </PanelBody>
+        </Panel>
+        <Panel>
+          <PanelHeader
+            eyebrow="AST Diff Inspector"
+            title="Component / AST Change Row"
+            muted
+          />
+          <div>
+            {SAMPLE_CHANGES.map((change) => (
+              <AstChangeRow
+                key={`${change.code}-${change.path}`}
+                change={change}
+              />
+            ))}
           </div>
-          <div className="text-foreground">{formats.join(', ')}</div>
-        </div>
+        </Panel>
       </div>
     </main>
   );
