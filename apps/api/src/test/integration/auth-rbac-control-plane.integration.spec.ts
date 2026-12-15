@@ -1,20 +1,22 @@
 import { ConfigService } from '@nestjs/config';
 import { OrgRole } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DomainError } from './common/errors/domain.error';
-import { DataLoaderFactory, orgUserKey } from './graphql/dataloaders.factory';
-import { ApiKeyScopeEnum } from './graphql/enums';
-import { ApiKeysService } from './modules/api-keys/api-keys.service';
-import { AuditService } from './modules/audit/audit.service';
-import { AuthService } from './modules/auth/auth.service';
-import { AuthorizationService } from './modules/auth/authorization.service';
-import { OrganizationsService } from './modules/organizations/organizations.service';
-import { ProjectsService } from './modules/projects/projects.service';
-import { PrismaService } from './prisma/prisma.service';
+import { DomainError } from '../../common/errors/domain.error';
+import { DataLoaderFactory, orgUserKey } from '../../graphql/dataloaders.factory';
+import { ApiKeyScopeEnum } from '../../graphql/enums';
+import { ApiKeysService } from '../../modules/api-keys/api-keys.service';
+import { AuditService } from '../../modules/audit/audit.service';
+import { AuthService } from '../../modules/auth/auth.service';
+import { AuthorizationService } from '../../modules/auth/authorization.service';
+import { OrganizationsService } from '../../modules/organizations/organizations.service';
+import { ProjectsService } from '../../modules/projects/projects.service';
+import { PrismaService } from '../../prisma/prisma.service';
 
 const runDbTests = process.env.RUN_INTEGRATION_TESTS === 'true';
 
-describe.skipIf(!runDbTests)('Milestone 2 — Postgres Integration Suite', () => {
+describe.skipIf(!runDbTests)(
+  'Auth, Organizations, RBAC & API Keys — Integration Suite',
+  () => {
   const prisma = new PrismaService();
   const config = new ConfigService({
     JWT_ACCESS_SECRET: 'integration_test_jwt_secret_minimum_32_chars',

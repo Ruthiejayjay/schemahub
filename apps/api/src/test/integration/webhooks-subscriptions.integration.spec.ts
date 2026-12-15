@@ -11,19 +11,19 @@ import {
 } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from './app.module';
-import { decryptAesGcm } from './common/crypto/crypto.util';
-import { DomainErrorHttpFilter } from './common/errors/domain-http.filter';
+import { AppModule } from '../../app.module';
+import { decryptAesGcm } from '../../common/crypto/crypto.util';
+import { DomainErrorHttpFilter } from '../../common/errors/domain-http.filter';
 import {
   verifyWebhookSignature,
   WEBHOOK_HEADER_DELIVERY,
   WEBHOOK_HEADER_EVENT,
   WEBHOOK_HEADER_SIGNATURE,
   WEBHOOK_HEADER_TIMESTAMP,
-} from './common/security/webhook-signature.util';
-import { WebhookProcessorService } from './modules/webhooks/webhook-processor.service';
-import { WebhookWorkerService } from './modules/webhooks/webhook-worker.service';
-import { PrismaService } from './prisma/prisma.service';
+} from '../../common/security/webhook-signature.util';
+import { WebhookProcessorService } from '../../modules/webhooks/webhook-processor.service';
+import { WebhookWorkerService } from '../../modules/webhooks/webhook-worker.service';
+import { PrismaService } from '../../prisma/prisma.service';
 
 const runDbTests = process.env.RUN_INTEGRATION_TESTS === 'true';
 
@@ -80,7 +80,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 describe.skipIf(!runDbTests)(
-  'Milestone 4 — Webhook Engine, SSRF, Circuit Breaker & Real-Time Subscriptions',
+  'Webhooks, SSRF, Circuit Breaker & Real-Time Subscriptions — Integration Suite',
   () => {
     let app: INestApplication;
     let prisma: PrismaService;

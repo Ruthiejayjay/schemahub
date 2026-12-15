@@ -5,9 +5,9 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AppModule } from './app.module';
-import { DomainErrorHttpFilter } from './common/errors/domain-http.filter';
-import { PrismaService } from './prisma/prisma.service';
+import { AppModule } from '../../app.module';
+import { DomainErrorHttpFilter } from '../../common/errors/domain-http.filter';
+import { PrismaService } from '../../prisma/prisma.service';
 
 const runDbTests = process.env.RUN_INTEGRATION_TESTS === 'true';
 
@@ -24,7 +24,7 @@ interface GraphQLResponse<T> {
 }
 
 describe.skipIf(!runDbTests)(
-  'Milestone 3 — Registry, Proposals, Concurrency & CI API Integration Suite',
+  'Registry, Proposals, Concurrency & CI API — Integration Suite',
   () => {
     let app: INestApplication;
     let prisma: PrismaService;
@@ -1168,7 +1168,7 @@ describe.skipIf(!runDbTests)(
         0,
       );
 
-      // Verify append-only AuditLog trail persisted all major Milestone 3 actions
+      // Verify append-only AuditLog trail persisted all major registry & proposal actions
       const auditRes = await gql<{
         projectAuditLogs: {
           edges: Array<{ node: { action: string } }>;
