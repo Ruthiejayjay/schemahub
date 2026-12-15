@@ -31,7 +31,6 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
 import { RegistryModule } from "./modules/registry/registry.module";
 import { ProposalsModule } from "./modules/proposals/proposals.module";
-import { DomainError } from "./common/errors/domain.error";
 import { WebhooksModule } from "./modules/webhooks/webhooks.module";
 
 registerGraphQLEnums();
@@ -108,13 +107,15 @@ const enableSandbox =
                 params?.Authorization) as string | undefined;
               const token = authService.extractBearerToken(rawAuth);
               if (!token) {
-                throw new DomainError(
-                  "UNAUTHENTICATED",
-                  "WebSocket authentication required",
-                );
+                return false;
               }
-              const user = await authService.verifyAccessToken(token);
-              (ctx.extra as Record<string, unknown>).user = user;
+              try {
+                const user = await authService.verifyAccessToken(token);
+                (ctx.extra as Record<string, unknown>).user = user;
+                return true;
+              } catch {
+                return false;
+              }
             },
           },
         },
