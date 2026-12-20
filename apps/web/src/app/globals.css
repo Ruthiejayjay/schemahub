@@ -1,25 +1,53 @@
 @import "tailwindcss";
 
-/* SchemaHub Tokens — Dark Mode (mirrored 1:1 from Figma Variable Collection) */
+/* SchemaHub Tokens: Warm Editorial Light Mode (mirrored 1:1 from Figma) */
 :root {
-  --bg-canvas: #090b10;
-  --bg-sidebar: #0e1118;
-  --bg-card: #131722;
-  --bg-code: #0b0e15;
-  --bg-subtle: #1a2030;
-  --border-default: #232b3e;
-  --border-subtle: #1b2233;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --brand-primary: #6366f1;
-  --brand-soft: #1e2246;
-  --status-breaking: #f43f5e;
-  --status-breaking-bg: #2a121b;
-  --status-dangerous: #f59e0b;
-  --status-dangerous-bg: #292011;
-  --status-safe: #10b981;
-  --status-safe-bg: #0e2620;
+  color-scheme: light;
+  --bg-canvas: #F6F5F0;
+  --bg-sidebar: #EFECE6;
+  --bg-card: #FFFFFF;
+  --bg-code: #FBFBF9;
+  --bg-subtle: #F1EFEA;
+  --border-default: #DDD9CF;
+  --border-subtle: #EAE7DF;
+  --text-primary: #141413;
+  --text-secondary: #52504A;
+  --text-muted: #7A7770;
+  --action-primary-bg: #141413;
+  --action-primary-fg: #FAF9F5;
+  --brand-primary: #C84B24;
+  --brand-soft: #F7E8E1;
+  --status-breaking: #B42318;
+  --status-breaking-bg: #FCEBE9;
+  --status-dangerous: #9A5708;
+  --status-dangerous-bg: #FBF3E2;
+  --status-safe: #166534;
+  --status-safe-bg: #EAF6EE;
+}
+
+/* SchemaHub Tokens: True Neutral Carbon Dark Mode (mirrored 1:1 from Figma) */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #111110;
+  --bg-sidebar: #161614;
+  --bg-card: #1B1B19;
+  --bg-code: #141412;
+  --bg-subtle: #232320;
+  --border-default: #2D2D29;
+  --border-subtle: #22221F;
+  --text-primary: #F3F2ED;
+  --text-secondary: #A3A199;
+  --text-muted: #73716A;
+  --action-primary-bg: #F3F2ED;
+  --action-primary-fg: #111110;
+  --brand-primary: #E06238;
+  --brand-soft: #2C1A13;
+  --status-breaking: #F0645A;
+  --status-breaking-bg: #2B1615;
+  --status-dangerous: #E5A235;
+  --status-dangerous-bg: #292112;
+  --status-safe: #4ADE80;
+  --status-safe-bg: #12261A;
 }
 
 @theme inline {
@@ -33,6 +61,8 @@
   --color-foreground: var(--text-primary);
   --color-secondary: var(--text-secondary);
   --color-muted: var(--text-muted);
+  --color-action-primary-bg: var(--action-primary-bg);
+  --color-action-primary-fg: var(--action-primary-fg);
   --color-brand: var(--brand-primary);
   --color-brand-soft: var(--brand-soft);
   --color-breaking: var(--status-breaking);
@@ -41,11 +71,25 @@
   --color-dangerous-bg: var(--status-dangerous-bg);
   --color-safe: var(--status-safe);
   --color-safe-bg: var(--status-safe-bg);
-  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
+}
+
+* {
+  border-color: var(--border-default);
 }
 
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
+}
+
+::selection {
+  background-color: var(--brand-soft);
+  color: var(--text-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
 }
